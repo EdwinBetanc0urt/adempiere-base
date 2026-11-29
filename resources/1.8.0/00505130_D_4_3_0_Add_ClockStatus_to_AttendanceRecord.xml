@@ -1,0 +1,350 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="D" Name="Add_ClockStatus_to_AttendanceRecord" ReleaseNo="4.3.0" SeqNo="505130">
+    <Comments>Add ClockStatus to HR_AttendanceRecord and a unique index on its UUID for offline attendance sync</Comments>
+    <Step SeqNo="10" StepType="AD">
+      <PO AD_Table_ID="102" Action="I" Record_ID="54941" Table="AD_Reference">
+        <Data AD_Column_ID="129" Column="AD_Reference_ID">54941</Data>
+        <Data AD_Column_ID="130" Column="Name">HR_AttendanceRecord ClockStatus</Data>
+        <Data AD_Column_ID="131" Column="Description">Integrity of the device clock at the moment of the attendance mark</Data>
+        <Data AD_Column_ID="132" Column="Help" isNewNull="true"/>
+        <Data AD_Column_ID="139" Column="ValidationType">L</Data>
+        <Data AD_Column_ID="1180" Column="VFormat" isNewNull="true"/>
+        <Data AD_Column_ID="54355" Column="IsOrderByValue">false</Data>
+        <Data AD_Column_ID="363" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="364" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="6486" Column="EntityType">D</Data>
+        <Data AD_Column_ID="553" Column="IsActive">true</Data>
+        <Data AD_Column_ID="554" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="555" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="556" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="557" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84393" Column="UUID">0de62901-6e5a-438c-a784-b3665489819d</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="11" StepType="AD">
+      <PO AD_Table_ID="126" Action="I" Record_ID="0" Table="AD_Reference_Trl">
+        <Data AD_Column_ID="278" Column="AD_Reference_ID">54941</Data>
+        <Data AD_Column_ID="279" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="280" Column="Name">HR_AttendanceRecord ClockStatus</Data>
+        <Data AD_Column_ID="281" Column="Description">Integridad del reloj del dispositivo en el momento del marcaje de asistencia</Data>
+        <Data AD_Column_ID="282" Column="Help" isNewNull="true"/>
+        <Data AD_Column_ID="283" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="1202" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1203" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="666" Column="IsActive">true</Data>
+        <Data AD_Column_ID="667" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="668" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="669" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="670" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84394" Column="UUID">73b0926c-e479-4b04-a89b-d9d20c2eeefb</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="20" StepType="AD">
+      <PO AD_Table_ID="104" Action="I" Record_ID="200262" Table="AD_Ref_List">
+        <Data AD_Column_ID="148" Column="AD_Ref_List_ID">200262</Data>
+        <Data AD_Column_ID="151" Column="AD_Reference_ID">54941</Data>
+        <Data AD_Column_ID="200" Column="Value">OK</Data>
+        <Data AD_Column_ID="149" Column="Name">OK</Data>
+        <Data AD_Column_ID="150" Column="Description">Device clock matched the server reference</Data>
+        <Data AD_Column_ID="152" Column="ValidFrom" isNewNull="true"/>
+        <Data AD_Column_ID="153" Column="ValidTo" isNewNull="true"/>
+        <Data AD_Column_ID="371" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="372" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="7712" Column="EntityType">D</Data>
+        <Data AD_Column_ID="563" Column="IsActive">true</Data>
+        <Data AD_Column_ID="564" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="565" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="566" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="567" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84390" Column="UUID">dd8a53e1-a0b1-4aeb-a8c3-3b762505d3ee</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="21" StepType="AD">
+      <PO AD_Table_ID="136" Action="I" Record_ID="200262" Table="AD_Ref_List_Trl">
+        <Data AD_Column_ID="336" Column="AD_Ref_List_ID">200262</Data>
+        <Data AD_Column_ID="337" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="338" Column="Name">OK</Data>
+        <Data AD_Column_ID="339" Column="Description">El reloj del dispositivo coincidía con la referencia del servidor</Data>
+        <Data AD_Column_ID="340" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="1215" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1216" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="706" Column="IsActive">true</Data>
+        <Data AD_Column_ID="707" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="708" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="709" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="710" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84391" Column="UUID">e38a193d-7c21-4b66-ab70-61f4ccbc4cd8</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="30" StepType="AD">
+      <PO AD_Table_ID="104" Action="I" Record_ID="200263" Table="AD_Ref_List">
+        <Data AD_Column_ID="148" Column="AD_Ref_List_ID">200263</Data>
+        <Data AD_Column_ID="151" Column="AD_Reference_ID">54941</Data>
+        <Data AD_Column_ID="200" Column="Value">SUSPECT</Data>
+        <Data AD_Column_ID="149" Column="Name">Suspect</Data>
+        <Data AD_Column_ID="150" Column="Description">Device clock differed from the server reference beyond the tolerance</Data>
+        <Data AD_Column_ID="152" Column="ValidFrom" isNewNull="true"/>
+        <Data AD_Column_ID="153" Column="ValidTo" isNewNull="true"/>
+        <Data AD_Column_ID="371" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="372" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="7712" Column="EntityType">D</Data>
+        <Data AD_Column_ID="563" Column="IsActive">true</Data>
+        <Data AD_Column_ID="564" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="565" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="566" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="567" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84390" Column="UUID">76ad19d4-6a89-47e4-b603-354e37c76ed2</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="31" StepType="AD">
+      <PO AD_Table_ID="136" Action="I" Record_ID="200263" Table="AD_Ref_List_Trl">
+        <Data AD_Column_ID="336" Column="AD_Ref_List_ID">200263</Data>
+        <Data AD_Column_ID="337" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="338" Column="Name">Sospechoso</Data>
+        <Data AD_Column_ID="339" Column="Description">El reloj del dispositivo difería de la referencia del servidor más allá de la tolerancia</Data>
+        <Data AD_Column_ID="340" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="1215" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1216" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="706" Column="IsActive">true</Data>
+        <Data AD_Column_ID="707" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="708" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="709" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="710" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84391" Column="UUID">160e2b47-d6f8-44c4-ab9b-5c5c6dc25882</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="40" StepType="AD">
+      <PO AD_Table_ID="104" Action="I" Record_ID="200264" Table="AD_Ref_List">
+        <Data AD_Column_ID="148" Column="AD_Ref_List_ID">200264</Data>
+        <Data AD_Column_ID="151" Column="AD_Reference_ID">54941</Data>
+        <Data AD_Column_ID="200" Column="Value">UNVERIFIED</Data>
+        <Data AD_Column_ID="149" Column="Name">Unverified</Data>
+        <Data AD_Column_ID="150" Column="Description">Device clock could not be checked against the server reference</Data>
+        <Data AD_Column_ID="152" Column="ValidFrom" isNewNull="true"/>
+        <Data AD_Column_ID="153" Column="ValidTo" isNewNull="true"/>
+        <Data AD_Column_ID="371" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="372" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="7712" Column="EntityType">D</Data>
+        <Data AD_Column_ID="563" Column="IsActive">true</Data>
+        <Data AD_Column_ID="564" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="565" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="566" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="567" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84390" Column="UUID">c558de37-bcd3-4c18-9efd-a709af3dd0bc</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="41" StepType="AD">
+      <PO AD_Table_ID="136" Action="I" Record_ID="200264" Table="AD_Ref_List_Trl">
+        <Data AD_Column_ID="336" Column="AD_Ref_List_ID">200264</Data>
+        <Data AD_Column_ID="337" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="338" Column="Name">No Verificado</Data>
+        <Data AD_Column_ID="339" Column="Description">No se pudo comprobar el reloj del dispositivo contra la referencia del servidor</Data>
+        <Data AD_Column_ID="340" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="1215" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1216" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="706" Column="IsActive">true</Data>
+        <Data AD_Column_ID="707" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="708" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="709" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="710" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84391" Column="UUID">f94c41e0-aaac-4b05-b18c-7785e477455f</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="50" StepType="AD">
+      <PO AD_Table_ID="276" Action="I" Record_ID="200567" Table="AD_Element">
+        <Data AD_Column_ID="2594" Column="AD_Element_ID">200567</Data>
+        <Data AD_Column_ID="2602" Column="ColumnName">ClockStatus</Data>
+        <Data AD_Column_ID="2603" Column="Name">Clock Status</Data>
+        <Data AD_Column_ID="2604" Column="Description">Integrity of the device clock at the moment of the attendance mark</Data>
+        <Data AD_Column_ID="2605" Column="Help">Compares the device time of the mark against a server time reference kept by the mobile app. OK: the device clock matched the reference. Suspect: the device clock differed from the reference beyond the tolerance (possible manual change of the time). Unverified: the clock could not be checked (no server reference yet, or the device restarted while offline). Empty for marks sent by app versions that do not check the clock.</Data>
+        <Data AD_Column_ID="4299" Column="PrintName">Clock Status</Data>
+        <Data AD_Column_ID="6283" Column="PO_Description" isNewNull="true"/>
+        <Data AD_Column_ID="6284" Column="PO_Help" isNewNull="true"/>
+        <Data AD_Column_ID="6285" Column="PO_Name" isNewNull="true"/>
+        <Data AD_Column_ID="6286" Column="PO_PrintName" isNewNull="true"/>
+        <Data AD_Column_ID="58588" Column="AD_Reference_ID">17</Data>
+        <Data AD_Column_ID="58589" Column="FieldLength">10</Data>
+        <Data AD_Column_ID="58590" Column="AD_Reference_Value_ID">54941</Data>
+        <Data AD_Column_ID="2595" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2596" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="6484" Column="EntityType">D</Data>
+        <Data AD_Column_ID="2597" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2598" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="2599" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2600" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="2601" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84316" Column="UUID">70df093a-0073-41e6-b978-fb9d41ac7911</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="51" StepType="AD">
+      <PO AD_Table_ID="277" Action="I" Record_ID="0" Table="AD_Element_Trl">
+        <Data AD_Column_ID="2637" Column="AD_Element_ID">200567</Data>
+        <Data AD_Column_ID="2638" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="2646" Column="Name">Estado del Reloj</Data>
+        <Data AD_Column_ID="2647" Column="Description">Integridad del reloj del dispositivo en el momento del marcaje de asistencia</Data>
+        <Data AD_Column_ID="2648" Column="Help">Compara la hora del dispositivo al marcar con una referencia de hora del servidor que guarda la app móvil. OK: el reloj del dispositivo coincidía con la referencia. Sospechoso: el reloj del dispositivo difería de la referencia más allá de la tolerancia (posible cambio manual de la hora). No verificado: no se pudo comprobar el reloj (aún sin referencia del servidor, o el dispositivo se reinició sin conexión). Vacío en los marcajes enviados por versiones de la app que no controlan el reloj.</Data>
+        <Data AD_Column_ID="4300" Column="PrintName">Estado del Reloj</Data>
+        <Data AD_Column_ID="6448" Column="PO_Description" isNewNull="true"/>
+        <Data AD_Column_ID="6449" Column="PO_Help" isNewNull="true"/>
+        <Data AD_Column_ID="6450" Column="PO_Name" isNewNull="true"/>
+        <Data AD_Column_ID="6451" Column="PO_PrintName" isNewNull="true"/>
+        <Data AD_Column_ID="2649" Column="IsTranslated">false</Data>
+        <Data AD_Column_ID="2639" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2640" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2641" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2642" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="2643" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2644" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="2645" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84317" Column="UUID">883ac224-ffad-41f8-8ef9-ce3a84cb834b</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="60" StepType="AD">
+      <PO AD_Table_ID="101" Action="I" Record_ID="211797" Table="AD_Column">
+        <Data AD_Column_ID="59702" Column="AD_Chart_ID" isNewNull="true"/>
+        <Data AD_Column_ID="359" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="109" Column="AD_Column_ID">211797</Data>
+        <Data AD_Column_ID="2608" Column="AD_Element_ID">200567</Data>
+        <Data AD_Column_ID="90939" Column="AD_Image_ID" isNewNull="true"/>
+        <Data AD_Column_ID="360" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="3369" Column="AD_Process_ID" isNewNull="true"/>
+        <Data AD_Column_ID="226" Column="AD_Reference_ID">17</Data>
+        <Data AD_Column_ID="227" Column="AD_Reference_Value_ID">54941</Data>
+        <Data AD_Column_ID="114" Column="AD_Table_ID">54499</Data>
+        <Data AD_Column_ID="115" Column="AD_Val_Rule_ID" isNewNull="true"/>
+        <Data AD_Column_ID="1692" Column="Callout" isNewNull="true"/>
+        <Data AD_Column_ID="116" Column="ColumnName">ClockStatus</Data>
+        <Data AD_Column_ID="13448" Column="ColumnSQL" isNewNull="true"/>
+        <Data AD_Column_ID="549" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="550" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="117" Column="DefaultValue" isNewNull="true"/>
+        <Data AD_Column_ID="112" Column="Description">Integrity of the device clock at the moment of the attendance mark</Data>
+        <Data AD_Column_ID="6482" Column="EntityType">D</Data>
+        <Data AD_Column_ID="118" Column="FieldLength">10</Data>
+        <Data AD_Column_ID="56352" Column="FormatPattern" isNewNull="true"/>
+        <Data AD_Column_ID="113" Column="Help">Compares the device time of the mark against a server time reference kept by the mobile app. OK: the device clock matched the reference. Suspect: the device clock differed from the reference beyond the tolerance (possible manual change of the time). Unverified: the clock could not be checked (no server reference yet, or the device restarted while offline). Empty for marks sent by app versions that do not check the clock.</Data>
+        <Data AD_Column_ID="54358" Column="InfoFactoryClass" isNewNull="true"/>
+        <Data AD_Column_ID="548" Column="IsActive">true</Data>
+        <Data AD_Column_ID="62199" Column="IsAllowCopy">true</Data>
+        <Data AD_Column_ID="56187" Column="IsAllowLogging">true</Data>
+        <Data AD_Column_ID="11617" Column="IsAlwaysUpdateable">false</Data>
+        <Data AD_Column_ID="56149" Column="IsAutocomplete">false</Data>
+        <Data AD_Column_ID="128" Column="IsEncrypted">N</Data>
+        <Data AD_Column_ID="126" Column="IsIdentifier">false</Data>
+        <Data AD_Column_ID="119" Column="IsKey">false</Data>
+        <Data AD_Column_ID="124" Column="IsMandatory">false</Data>
+        <Data AD_Column_ID="120" Column="IsParent">false</Data>
+        <Data AD_Column_ID="68024" Column="IsRange">false</Data>
+        <Data AD_Column_ID="6244" Column="IsSelectionColumn">false</Data>
+        <Data AD_Column_ID="6483" Column="IsSyncDatabase">N</Data>
+        <Data AD_Column_ID="125" Column="IsTranslated">false</Data>
+        <Data AD_Column_ID="3360" Column="IsUpdateable">false</Data>
+        <Data AD_Column_ID="50218" Column="MandatoryLogic" isNewNull="true"/>
+        <Data AD_Column_ID="111" Column="Name">Clock Status</Data>
+        <Data AD_Column_ID="92542" Column="NameOldValue" isNewNull="true"/>
+        <Data AD_Column_ID="6245" Column="ReadOnlyLogic" isNewNull="true"/>
+        <Data AD_Column_ID="92541" Column="RequiresSync">false</Data>
+        <Data AD_Column_ID="127" Column="SeqNo" isNewNull="true"/>
+        <Data AD_Column_ID="551" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="552" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84306" Column="UUID">1ac42901-b814-42ba-a580-c3a02c9b141c</Data>
+        <Data AD_Column_ID="3389" Column="ValueMax" isNewNull="true"/>
+        <Data AD_Column_ID="3388" Column="ValueMin" isNewNull="true"/>
+        <Data AD_Column_ID="110" Column="Version">0</Data>
+        <Data AD_Column_ID="1179" Column="VFormat" isNewNull="true"/>
+      </PO>
+    </Step>
+    <Step SeqNo="61" StepType="AD">
+      <PO AD_Table_ID="752" Action="I" Record_ID="211797" Table="AD_Column_Trl">
+        <Data AD_Column_ID="12961" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="12955" Column="AD_Column_ID">211797</Data>
+        <Data AD_Column_ID="12953" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="12951" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="12960" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="12956" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="12959" Column="IsActive">true</Data>
+        <Data AD_Column_ID="12954" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="12957" Column="Name">Estado del Reloj</Data>
+        <Data AD_Column_ID="12952" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="12958" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84310" Column="UUID">5aa77321-688c-41c5-a8a0-82240652f094</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="70" StepType="AD">
+      <PO AD_Table_ID="107" Action="I" Record_ID="202757" Table="AD_Field">
+        <Data AD_Column_ID="383" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="174" Column="AD_Column_ID">211797</Data>
+        <Data AD_Column_ID="88918" Column="AD_ContextInfo_ID" isNewNull="true"/>
+        <Data AD_Column_ID="88877" Column="AD_FieldDefinition_ID" isNewNull="true"/>
+        <Data AD_Column_ID="5375" Column="AD_FieldGroup_ID" isNewNull="true"/>
+        <Data AD_Column_ID="167" Column="AD_Field_ID">202757</Data>
+        <Data AD_Column_ID="90940" Column="AD_Image_ID" isNewNull="true"/>
+        <Data AD_Column_ID="384" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="15011" Column="AD_Reference_ID" isNewNull="true"/>
+        <Data AD_Column_ID="54356" Column="AD_Reference_Value_ID" isNewNull="true"/>
+        <Data AD_Column_ID="172" Column="AD_Tab_ID">54660</Data>
+        <Data AD_Column_ID="54357" Column="AD_Val_Rule_ID" isNewNull="true"/>
+        <Data AD_Column_ID="101775" Column="AD_Window_ID">53625</Data>
+        <Data AD_Column_ID="579" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="580" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="53265" Column="DefaultValue" isNewNull="true"/>
+        <Data AD_Column_ID="169" Column="Description">Integrity of the device clock at the moment of the attendance mark</Data>
+        <Data AD_Column_ID="180" Column="DisplayLength" isNewNull="true"/>
+        <Data AD_Column_ID="177" Column="DisplayLogic" isNewNull="true"/>
+        <Data AD_Column_ID="7714" Column="EntityType">D</Data>
+        <Data AD_Column_ID="170" Column="Help">Compares the device time of the mark against a server time reference kept by the mobile app. OK: the device clock matched the reference. Suspect: the device clock differed from the reference beyond the tolerance (possible manual change of the time). Unverified: the clock could not be checked (no server reference yet, or the device restarted while offline). Empty for marks sent by app versions that do not check the clock.</Data>
+        <Data AD_Column_ID="57957" Column="Included_Tab_ID" isNewNull="true"/>
+        <Data AD_Column_ID="54359" Column="InfoFactoryClass" isNewNull="true"/>
+        <Data AD_Column_ID="578" Column="IsActive">true</Data>
+        <Data AD_Column_ID="74868" Column="IsAllowCopy">false</Data>
+        <Data AD_Column_ID="2745" Column="IsCentrallyMaintained">true</Data>
+        <Data AD_Column_ID="176" Column="IsDisplayed">true</Data>
+        <Data AD_Column_ID="62478" Column="IsDisplayedGrid">true</Data>
+        <Data AD_Column_ID="59703" Column="IsEmbedded">false</Data>
+        <Data AD_Column_ID="186" Column="IsEncrypted">false</Data>
+        <Data AD_Column_ID="185" Column="IsFieldOnly">false</Data>
+        <Data AD_Column_ID="184" Column="IsHeading">false</Data>
+        <Data AD_Column_ID="15013" Column="IsMandatory" isNewNull="true"/>
+        <Data AD_Column_ID="78493" Column="IsQuickEntry">false</Data>
+        <Data AD_Column_ID="2007" Column="IsReadOnly">true</Data>
+        <Data AD_Column_ID="183" Column="IsSameLine">true</Data>
+        <Data AD_Column_ID="168" Column="Name">Clock Status</Data>
+        <Data AD_Column_ID="9969" Column="ObscureType" isNewNull="true"/>
+        <Data AD_Column_ID="59704" Column="PreferredWidth" isNewNull="true"/>
+        <Data AD_Column_ID="181" Column="SeqNo">135</Data>
+        <Data AD_Column_ID="62479" Column="SeqNoGrid">0</Data>
+        <Data AD_Column_ID="182" Column="SortNo" isNewNull="true"/>
+        <Data AD_Column_ID="581" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="582" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84320" Column="UUID">44255242-6797-4da7-8acb-a27422f5fe84</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="71" StepType="AD">
+      <PO AD_Table_ID="127" Action="I" Record_ID="202757" Table="AD_Field_Trl">
+        <Data AD_Column_ID="1204" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="284" Column="AD_Field_ID">202757</Data>
+        <Data AD_Column_ID="285" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="1205" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="672" Column="Created">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="673" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="287" Column="Description">Integridad del reloj del dispositivo en el momento del marcaje de asistencia</Data>
+        <Data AD_Column_ID="288" Column="Help">Compara la hora del dispositivo al marcar con una referencia de hora del servidor que guarda la app móvil. OK: el reloj del dispositivo coincidía con la referencia. Sospechoso: el reloj del dispositivo difería de la referencia más allá de la tolerancia (posible cambio manual de la hora). No verificado: no se pudo comprobar el reloj (aún sin referencia del servidor, o el dispositivo se reinició sin conexión). Vacío en los marcajes enviados por versiones de la app que no controlan el reloj.</Data>
+        <Data AD_Column_ID="671" Column="IsActive">true</Data>
+        <Data AD_Column_ID="289" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="286" Column="Name">Estado del Reloj</Data>
+        <Data AD_Column_ID="674" Column="Updated">2026-11-29 18:00:00.000</Data>
+        <Data AD_Column_ID="675" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84323" Column="UUID">c625cb07-f431-4519-a19f-e0c269df809b</Data>
+      </PO>
+    </Step>
+    <Step DBType="Postgres" Parse="Y" SeqNo="80" StepType="SQL">
+      <SQLStatement>
+        CREATE UNIQUE INDEX IF NOT EXISTS hr_attendancerecord_uu_idx ON HR_AttendanceRecord (UUID);
+      </SQLStatement>
+      <RollbackStatement>
+        DROP INDEX IF EXISTS hr_attendancerecord_uu_idx;
+      </RollbackStatement>
+    </Step>
+  </Migration>
+</Migrations>
