@@ -236,25 +236,37 @@ public class DefaultNotifier extends QueueManager {
 	}
 	
 	/**
-	 * Get Application Supported id from Value
-	 * @param applicationTypeCode
-	 * @return
+	 * Get Application Supported id from a code: first by {@code Value}, then by {@code ApplicationType}.
+	 * The second match covers social media accounts, which only store the application type (e.g. a
+	 * {@code MFB} device token) while the supported application has its own value (e.g. {@code Firebase}).
+	 * When several supported applications share the type, the default one wins, then the lowest id.
+	 * @param applicationTypeCode value or application type of the supported application
+	 * @return the supported application id, or 0 when none matches
 	 */
 	private int getApplicationSupportFromValue(String applicationTypeCode) {
+		if(Util.isEmpty(applicationTypeCode, true)) {
+			return 0;
+		}
+		//	Always read from the database: with resetCache = false, getAll returns nothing while its cache is
+		//	still empty, and only what getById cached once it has a few entries
 		List<MADAppSupport> supportedApplications = MADAppSupport.getAll(
 				getContext(),
-				false,
+				true,
 				getTransactionName()
 		);
-		if(supportedApplications != null && supportedApplications.size() > 0) {
-			Optional<MADAppSupport> maybeApplication = supportedApplications.stream()
-					.filter(application -> application.getValue().equals(applicationTypeCode))
-					.findFirst();
-			if(maybeApplication.isPresent()) {
-				return maybeApplication.get().getAD_AppSupport_ID();
-			}
+		if(supportedApplications == null || supportedApplications.isEmpty()) {
+			return 0;
 		}
-		return 0;
+		Optional<MADAppSupport> maybeApplication = supportedApplications.stream()
+				.filter(application -> applicationTypeCode.equals(application.getValue()))
+				.findFirst();
+		if(!maybeApplication.isPresent()) {
+			maybeApplication = supportedApplications.stream()
+					.filter(application -> applicationTypeCode.equals(application.getApplicationType()))
+					.min(Comparator.comparing((MADAppSupport application) -> !application.isDefault())
+							.thenComparingInt(MADAppSupport::getAD_AppSupport_ID));
+		}
+		return maybeApplication.map(MADAppSupport::getAD_AppSupport_ID).orElse(0);
 	}
 
 	/**
