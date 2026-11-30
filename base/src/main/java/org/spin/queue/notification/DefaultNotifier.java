@@ -543,8 +543,18 @@ public class DefaultNotifier extends QueueManager {
 		socialRecipientsByAppSupport.forEach((applicationSupportId, socialRecipients) ->
 			dispatchChannel(getRegistrationByAppSupport(source, applicationSupportId),
 					"@AD_AppSupport_ID@ " + applicationSupportId, source, socialRecipients, errorMessage));
-		//	The notification is processed only when every active recipient is processed
-		boolean allProcessed = source.getRecipients().stream().allMatch(MADNotificationRecipient::isProcessed);
+		//	A channel can deactivate a recipient when it fails (e.g. the e-mail sender on an invalid address or a
+		//	failed send). Here the recipient is shared by every channel of the user, so keep it active: otherwise
+		//	it drops out of getRecipients(), the notification counts as processed although nothing was delivered,
+		//	and a re-run would not pick it up again. The processed flag alone decides whether it was delivered.
+		pending.stream()
+				.filter(recipient -> !recipient.isActive())
+				.forEach(recipient -> {
+					recipient.setIsActive(true);
+					recipient.saveEx();
+				});
+		//	The notification is processed only when every pending recipient was delivered by some channel
+		boolean allProcessed = pending.stream().allMatch(MADNotificationRecipient::isProcessed);
 		if(!allProcessed) {
 			throw new AdempiereException(errorMessage.length() > 0
 					? errorMessage.toString()
@@ -577,7 +587,7 @@ public class DefaultNotifier extends QueueManager {
 	/**
 	 * Send the given recipients through the notifier bound to a resolved registration. The
 	 * recipients are already selected for this channel; the notifier marks each one it delivers.
-	 * A null registration means the channel is not configured for this client and is skipped.
+	 * A null registration means the channel is not configured for this client: it is skipped and reported.
 	 * @param registration registration that resolves the channel notifier (nullable)
 	 * @param channelLabel label used for error reporting
 	 * @param notification the source notification
@@ -592,7 +602,9 @@ public class DefaultNotifier extends QueueManager {
 			StringBuffer errorMessage) {
 		try {
 			if(registration == null) {
-				return;
+				//	The channel is not configured for this client: report it, so a recipient left pending by
+				//	it does not end without any error
+				throw new AdempiereException("@AD_AppRegistration_ID@ @NotFound@");
 			}
 			IAppSupport supportedApplication = AppSupportHandler.getInstance().getAppSupport(registration);
 			if(supportedApplication == null || !INotification.class.isAssignableFrom(supportedApplication.getClass())) {
