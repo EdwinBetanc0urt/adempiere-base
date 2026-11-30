@@ -125,7 +125,7 @@ public class MADAppSupport extends X_AD_AppSupport {
 	 */
 	public static List<MADAppSupport> getAll(Properties ctx, boolean resetCache, String trxName) {
 		List<MADAppSupport> definitionList;
-		if (resetCache || definitionCacheIds.isEmpty()) {
+		if (resetCache || definitionCacheIds.size() > 0 ) {
 			definitionList = new Query(Env.getCtx(), Table_Name, null , trxName)
 					.setOnlyActiveRecords(true)
 					.setOrderBy(COLUMNNAME_Value)
