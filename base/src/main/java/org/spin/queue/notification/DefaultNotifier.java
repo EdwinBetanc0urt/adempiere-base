@@ -543,18 +543,8 @@ public class DefaultNotifier extends QueueManager {
 		socialRecipientsByAppSupport.forEach((applicationSupportId, socialRecipients) ->
 			dispatchChannel(getRegistrationByAppSupport(source, applicationSupportId),
 					"@AD_AppSupport_ID@ " + applicationSupportId, source, socialRecipients, errorMessage));
-		//	A channel can deactivate a recipient when it fails (e.g. the e-mail sender on an invalid address or a
-		//	failed send). Here the recipient is shared by every channel of the user, so keep it active: otherwise
-		//	it drops out of getRecipients(), the notification counts as processed although nothing was delivered,
-		//	and a re-run would not pick it up again. The processed flag alone decides whether it was delivered.
-		pending.stream()
-				.filter(recipient -> !recipient.isActive())
-				.forEach(recipient -> {
-					recipient.setIsActive(true);
-					recipient.saveEx();
-				});
-		//	The notification is processed only when every pending recipient was delivered by some channel
-		boolean allProcessed = pending.stream().allMatch(MADNotificationRecipient::isProcessed);
+		//	The notification is processed only when every active recipient is processed
+		boolean allProcessed = source.getRecipients().stream().allMatch(MADNotificationRecipient::isProcessed);
 		if(!allProcessed) {
 			throw new AdempiereException(errorMessage.length() > 0
 					? errorMessage.toString()

@@ -118,7 +118,6 @@ public class EMailSender implements INotification {
 						recipientErrorMessage.append(Env.NL);
 					}
 				recipientErrorMessage.append("NOT VALID - " + email);
-				recipient.setIsActive(false);
 				} else {
 					MEMailConfig eMailConfig = MEMailConfig.get(notification.getCtx(), eMailConfigurationId);
 					if (eMailConfig.isSmtpAuthorization()) {
@@ -140,7 +139,6 @@ public class EMailSender implements INotification {
 						log.fine("EMail Sent: " + recipient.getAccountName());
 						recipient.setProcessed(true);
 					} else {
-						recipient.setIsActive(false);
 						if (recipientErrorMessage.length() > 0) {
 							recipientErrorMessage.append(Env.NL);
 						}
