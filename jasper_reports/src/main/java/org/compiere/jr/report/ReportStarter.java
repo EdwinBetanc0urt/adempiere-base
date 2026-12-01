@@ -363,35 +363,14 @@ public class ReportStarter implements ProcessCall, ClientProcess
             }
 
             if (Record_ID > 0) {
-            	params.put("RECORD_ID", Integer.valueOf(Record_ID));
-            	Optional.ofNullable(params.get("Record_ID")).orElse(params.put("Record_ID", Integer.valueOf(Record_ID)));
+            	putIdParameter(params, "Record_ID", Record_ID);
             }
-            MProcess process = MProcess.get(ctx, pi.getAD_Process_ID());
-        	// contribution from Ricardo (ralexsander)
-            // in iReports you can 'SELECT' AD_Client_ID, AD_Org_ID and AD_User_ID using only AD_PINSTANCE_ID
-            params.put("AD_PINSTANCE_ID", Integer.valueOf(AD_PInstance_ID));
-            Optional.ofNullable(params.get("AD_PInstance_ID")).orElse(params.put("AD_PInstance_ID", Integer.valueOf(AD_PInstance_ID)));
-            
+            putIdParameter(params, "AD_PInstance_ID", AD_PInstance_ID);
             // FR [3123850] - Add continiuosly needed parameters to Jasper Starter - Carlos Ruiz - GlobalQSS
-        	//	Client
-            params.put("AD_CLIENT_ID", Integer.valueOf(Env.getAD_Client_ID(Env.getCtx())));
-            if(!Optional.ofNullable(process.getParameter("AD_Client_ID")).isPresent()) {
-            	params.put("AD_Client_ID", Integer.valueOf(Env.getAD_Client_ID(Env.getCtx())));
-            }
-        	//	Role
-        	params.put("AD_ROLE_ID", Integer.valueOf(Env.getAD_Role_ID(Env.getCtx())));
-        	if(!Optional.ofNullable(process.getParameter("AD_Role_ID")).isPresent()) {
-        		params.put("AD_Role_ID", Integer.valueOf(Env.getAD_Role_ID(Env.getCtx())));
-        	}
-        	//	User
-        	params.put("AD_USER_ID", Integer.valueOf(Env.getAD_User_ID(Env.getCtx())));
-        	if(!Optional.ofNullable(process.getParameter("AD_User_ID")).isPresent()) {
-        		params.put("AD_User_ID", Integer.valueOf(Env.getAD_User_ID(Env.getCtx())));
-        	}
-        	//	Organization
-        	if(!Optional.ofNullable(process.getParameter("AD_Org_ID")).isPresent()) {
-        		params.put("AD_Org_ID", Integer.valueOf(Env.getAD_Org_ID(Env.getCtx())));
-        	}
+            putIdParameter(params, "AD_Client_ID", Env.getAD_Client_ID(Env.getCtx()));
+            putIdParameter(params, "AD_Role_ID", Env.getAD_Role_ID(Env.getCtx()));
+            putIdParameter(params, "AD_User_ID", Env.getAD_User_ID(Env.getCtx()));
+            putIdParameter(params, "AD_Org_ID", Env.getAD_Org_ID(Env.getCtx()));
 
         	Language currLang = Env.getLanguage(Env.getCtx());
         	String printerName = null;
@@ -928,6 +907,19 @@ public class ReportStarter implements ProcessCall, ClientProcess
         } finally {
             DB.close(rs, pstmt);
             rs = null; pstmt = null;
+        }
+    }
+
+    /**
+     * Put a context ID as BigDecimal unless the execution already provided it;
+     * an existing Integer/Long value is converted to BigDecimal
+     */
+    static void putIdParameter(Map<String, Object> params, String name, int value) {
+        Object current = params.get(name);
+        if (current == null) {
+            params.put(name, BigDecimal.valueOf(value));
+        } else if (current instanceof Integer || current instanceof Long) {
+            params.put(name, BigDecimal.valueOf(((Number) current).longValue()));
         }
     }
 

@@ -2529,7 +2529,7 @@ public abstract class PO
 					continue;
 				updated = true;
 			}
-			if (DisplayType.isLOB(dt) || (DisplayType.isText(dt) && p_info.getFieldLength(i) > 4000))
+			if (isDeferredLob(i))
 			{
 				lobAdd (value, i, dt);
 				//	If no changes set UpdatedBy explicitly to ensure commit of lob
@@ -2604,6 +2604,7 @@ public abstract class PO
 				&& p_info.isAllowLogging(i)		//	logging allowed
 				&& !p_info.isEncrypted(i)		//	not encrypted
 				&& !p_info.isVirtualColumn(i)	//	no virtual column
+				&& !isLongTextOrLob(i)			//	long text / LOB were never logged
 				&& !"Password".equals(columnName)
 				&& !p_info.getTableName().equals(I_AD_Session.Table_Name)
 				)
@@ -2801,7 +2802,7 @@ public abstract class PO
 
 			//	Display Type
 			int dt = p_info.getColumnDisplayType(i);
-			if (DisplayType.isLOB(dt) || (DisplayType.isText(dt) && p_info.getFieldLength(i) > 4000))
+			if (isDeferredLob(i))
 			{
 				lobAdd (value, i, dt);
 				continue;
@@ -2866,6 +2867,7 @@ public abstract class PO
 				&& p_info.isAllowLogging(i)		//	logging allowed
 				&& !p_info.isEncrypted(i)		//	not encrypted
 				&& !p_info.isVirtualColumn(i)	//	no virtual column
+				&& !isLongTextOrLob(i)			//	long text / LOB were never logged
 				&& !"Password".equals(columnName)
 				&& !p_info.getTableName().equals(I_AD_Session.Table_Name)
 				&& (insertLog.equalsIgnoreCase("Y")
@@ -4162,6 +4164,38 @@ public abstract class PO
 	{
 		m_lobInfo = null;
 	}	//	resetLOB
+
+	/**
+	 * 	Long text or LOB column, historically saved through PO_LOB
+	 *	@param index column index
+	 *	@return true for Binary, TextLong or text columns longer than 4000
+	 */
+	private boolean isLongTextOrLob(int index)
+	{
+		int displayType = p_info.getColumnDisplayType(index);
+		return DisplayType.isLOB(displayType)
+			|| (DisplayType.isText(displayType) && p_info.getFieldLength(index) > 4000);
+	}	//	isLongTextOrLob
+
+	/**
+	 * 	Column saved after the INSERT/UPDATE through PO_LOB.
+	 * 	On PostgreSQL long text is a plain text column, so it is written inline
+	 * 	and a mandatory (NOT NULL) long text column can be inserted.
+	 * 	Binary, Oracle and encrypted columns keep the LOB path.
+	 *	@param index column index
+	 *	@return true if the value must be saved with lobAdd
+	 */
+	private boolean isDeferredLob(int index)
+	{
+		if (!isLongTextOrLob(index))
+			return false;
+		int displayType = p_info.getColumnDisplayType(index);
+		if (DB.isPostgreSQL()
+			&& DisplayType.isText(displayType)
+			&& !p_info.isEncrypted(index))
+			return false;
+		return true;
+	}	//	isDeferredLob
 
 	/**
 	 * 	Prepare LOB save

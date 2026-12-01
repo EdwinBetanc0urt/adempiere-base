@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="D" Name="Drop_Not_Null_Revenue_Recognition" ReleaseNo="4.2.1" SeqNo="505110">
+    <Comments>Drop the NOT NULL constraint of C_InvoiceLine_ID in C_RevenueRecognition_Plan and GL_Journal_ID in C_RevenueRecognition_Run</Comments>
+    <Step DBType="Postgres" Parse="N" SeqNo="10" StepType="SQL">
+      <SQLStatement>
+        ALTER TABLE C_RevenueRecognition_Plan ALTER COLUMN C_InvoiceLine_ID DROP NOT NULL;
+        ALTER TABLE C_RevenueRecognition_Run ALTER COLUMN GL_Journal_ID DROP NOT NULL;
+      </SQLStatement>
+      <RollbackStatement>
+        -- The NOT NULL constraints are not restored: the columns are optional in the dictionary and
+        -- restoring them would fail on rows created without an invoice line or a journal.
+        SELECT 1;
+      </RollbackStatement>
+    </Step>
+  </Migration>
+</Migrations>

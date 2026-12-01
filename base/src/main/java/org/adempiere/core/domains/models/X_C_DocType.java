@@ -811,6 +811,30 @@ public class X_C_DocType extends PO implements I_C_DocType, I_Persistent
 		return false;
 	}
 
+	/** Set Exclude From Invoice Report.
+		@param IsExcludeFromInvoiceReport
+		Excludes the document from invoice, open item and aging reports and dunning calculation.
+	  */
+	public void setIsExcludeFromInvoiceReport (boolean IsExcludeFromInvoiceReport)
+	{
+		set_Value (COLUMNNAME_IsExcludeFromInvoiceReport, Boolean.valueOf(IsExcludeFromInvoiceReport));
+	}
+
+	/** Get Exclude From Invoice Report.
+		@return Excludes the document from invoice, open item and aging reports and dunning calculation.
+	  */
+	public boolean isExcludeFromInvoiceReport ()
+	{
+		Object oo = get_Value(COLUMNNAME_IsExcludeFromInvoiceReport);
+		if (oo != null)
+		{
+			 if (oo instanceof Boolean)
+				 return ((Boolean)oo).booleanValue();
+			return "Y".equals(oo);
+		}
+		return false;
+	}
+
 	/** Set Generate Manual Document.
 	 @param IsGenerateManualDocument Generate Manual Document	  */
 	public void setIsGenerateManualDocument (boolean IsGenerateManualDocument)
