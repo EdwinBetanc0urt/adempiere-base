@@ -143,10 +143,23 @@ public class ImportProduct extends SvrProcess implements ImportProcess
 
 		//	****	Find Product
 		//	EAN/UPC
+		//	UPC matching more than one existing Product: flag the line as error, the rest keep importing
+		sql = new StringBuffer ("UPDATE I_Product i "
+			+ "SET I_IsImported='E', I_ErrorMsg=I_ErrorMsg||'ERR=UPC matches more than one Product,' "
+			+ "WHERE M_Product_ID IS NULL"
+			+ " AND i.UPC IS NOT NULL AND TRIM(i.UPC)<>''"
+			+ " AND (SELECT COUNT(*) FROM M_Product p"
+			+ " WHERE i.UPC=p.UPC AND p.IsActive='Y' AND p.AD_Client_ID=").append(m_AD_Client_ID).append(") > 1"
+			+ " AND I_IsImported='N'").append(clientCheck);
+		no = DB.executeUpdate(sql.toString(), get_TrxName());
+		if (no != 0)
+			log.warning("UPC matches more than one Product=" + no);
+		//	UPC matching exactly one existing Product: the product is updated (never its Value)
 		sql = new StringBuffer ("UPDATE I_Product i "
 			+ "SET M_Product_ID=(SELECT M_Product_ID FROM M_Product p"
-			+ " WHERE i.UPC=p.UPC AND p.AD_Client_ID=").append(m_AD_Client_ID).append(") "
+			+ " WHERE i.UPC=p.UPC AND p.IsActive='Y' AND p.AD_Client_ID=").append(m_AD_Client_ID).append(") "
 			+ "WHERE M_Product_ID IS NULL"
+			+ " AND i.UPC IS NOT NULL AND TRIM(i.UPC)<>''"
 			+ " AND I_IsImported='N'").append(clientCheck);
 		no = DB.executeUpdate(sql.toString(), get_TrxName());
 		log.info("Product Existing UPC=" + no);
