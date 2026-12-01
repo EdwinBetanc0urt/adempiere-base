@@ -427,6 +427,19 @@ public interface I_C_DocType
 	  */
 	public boolean isDocNoControlled();
 
+    /** Column name IsExcludeFromInvoiceReport */
+    public static final String COLUMNNAME_IsExcludeFromInvoiceReport = "IsExcludeFromInvoiceReport";
+
+	/** Set Exclude From Invoice Report.
+	  * Excludes the document from invoice, open item and aging reports and dunning calculation.
+	  */
+	public void setIsExcludeFromInvoiceReport (boolean IsExcludeFromInvoiceReport);
+
+	/** Get Exclude From Invoice Report.
+	  * Excludes the document from invoice, open item and aging reports and dunning calculation.
+	  */
+	public boolean isExcludeFromInvoiceReport();
+
     /** Column name IsIndexed */
     public static final String COLUMNNAME_IsIndexed = "IsIndexed";
 
