@@ -18,14 +18,22 @@ package org.compiere.model;
 
 import org.adempiere.core.domains.models.X_S_ResourceAssignment;
 import org.adempiere.exceptions.AdempiereException;
+import org.compiere.util.DB;
 import org.compiere.util.DisplayType;
+import org.compiere.util.Env;
 import org.compiere.util.Msg;
+import org.compiere.util.TimeUtil;
+import org.compiere.util.Util;
+import org.spin.queue.notification.RecordNotification;
 
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.text.MessageFormat;
+import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.Properties;
+import java.util.logging.Level;
 
 
 /**
@@ -155,8 +163,180 @@ public class MResourceAssignment extends X_S_ResourceAssignment
 	WHERE S_ResourceAssignment_ID = :new.S_ResourceAssignment_ID
 	  AND (Description <> v_Description OR QtyInvoiced <> :new.Qty);
 	  */
+		if (success) {
+			notifyEmployees(newRecord);
+		}
 		return success;
 	}	//	afterSave
+
+	/**
+	 * 	Notify the employees about the change of this visit (assignment from a plan or manual, from today on): the
+	 * 	new one when it is assigned, the previous one when it is taken away (reassigned or deactivated), and the
+	 * 	employee when the date, time or address changes. Changes of status (check-in / check-out), confirmation,
+	 * 	quantity or description are not notified.
+	 *	@param newRecord new
+	 */
+	private void notifyEmployees(boolean newRecord) {
+		try {
+			if (!isVisit()) {
+				return;
+			}
+			if (newRecord) {
+				if (isActive()) {
+					notifyAssigned();
+				}
+				return;
+			}
+			if (is_ValueChanged(COLUMNNAME_IsActive)) {
+				if (isActive()) {
+					notifyAssigned();
+				} else {
+					notifyRemoved(getS_Resource_ID(), getAssignDateFrom(), this);
+				}
+				return;
+			}
+			if (!isActive()) {
+				return;
+			}
+			if (is_ValueChanged(COLUMNNAME_S_Resource_ID)) {
+				Object previousDateFrom = get_ValueOld(COLUMNNAME_AssignDateFrom);
+				notifyRemoved(
+					get_ValueOldAsInt(COLUMNNAME_S_Resource_ID),
+					previousDateFrom instanceof Timestamp ? (Timestamp) previousDateFrom : getAssignDateFrom(),
+					this
+				);
+				notifyAssigned();
+				return;
+			}
+			if (is_ValueChanged(COLUMNNAME_AssignDateFrom)
+					|| is_ValueChanged(COLUMNNAME_AssignDateTo)
+					|| is_ValueChanged(COLUMNNAME_C_BPartner_ID)
+					|| is_ValueChanged(COLUMNNAME_C_BPartner_Location_ID)) {
+				notifyChanged();
+			}
+		} catch (Exception e) {
+			log.log(Level.WARNING, "Assignment notification could not be prepared for " + this, e);
+		}
+	}	//	notifyEmployees
+
+	/**
+	 * 	Is it a visit of the planner (from a service plan, manual, substitution or reassignment)? Time sheet and
+	 * 	request time entries have no source type and are not notified.
+	 *	@return true for planner visits
+	 */
+	private boolean isVisit() {
+		return !Util.isEmpty(getAssignmentSourceType(), true) && getR_Request_ID() <= 0;
+	}	//	isVisit
+
+	/**
+	 * 	New visit for the employee of the resource: opens the visit.
+	 */
+	private void notifyAssigned() {
+		if (!isUpcoming(getAssignDateFrom())) {
+			return;
+		}
+		notifyEmployee(
+			getS_Resource_ID(),
+			RecordNotification.getMessage(this, "PlannerPushAssignedTitle"),
+			getVisitName() + " · " + formatDate(getAssignDateFrom()),
+			this
+		);
+	}	//	notifyAssigned
+
+	/**
+	 * 	The date, time or address of the visit changed: opens the visit.
+	 */
+	private void notifyChanged() {
+		if (!isUpcoming(getAssignDateFrom())) {
+			return;
+		}
+		notifyEmployee(
+			getS_Resource_ID(),
+			RecordNotification.getMessage(this, "PlannerPushChangedTitle"),
+			RecordNotification.getMessage(this, "PlannerPushChangedBody", getVisitName(), formatDate(getAssignDateFrom())),
+			this
+		);
+	}	//	notifyChanged
+
+	/**
+	 * 	The visit is no longer of the employee. It never says who got it.
+	 *	@param resourceId resource that had the visit
+	 *	@param dateFrom date of the visit for that resource
+	 *	@param linkedRecord record to open, null when it was deleted
+	 */
+	private void notifyRemoved(int resourceId, Timestamp dateFrom, PO linkedRecord) {
+		if (!isUpcoming(dateFrom)) {
+			return;
+		}
+		notifyEmployee(
+			resourceId,
+			RecordNotification.getMessage(this, "PlannerPushRemovedTitle"),
+			RecordNotification.getMessage(this, "PlannerPushRemovedBody", getVisitName(), formatDate(dateFrom)),
+			linkedRecord
+		);
+	}	//	notifyRemoved
+
+	/**
+	 * 	Queue the notification for the user of the resource, unless that user is the one making the change.
+	 */
+	private void notifyEmployee(int resourceId, String subject, String text, PO linkedRecord) {
+		int userId = getEmployeeUserId(getCtx(), resourceId, get_TrxName());
+		if (userId <= 0) {
+			log.fine("No user linked to S_Resource_ID=" + resourceId + ", assignment notification skipped");
+			return;
+		}
+		if (userId == Env.getAD_User_ID(getCtx())) {
+			return;
+		}
+		RecordNotification.queue(this, Collections.singletonList(userId), subject, text, linkedRecord);
+	}	//	notifyEmployee
+
+	/**
+	 * 	User of the employee of a resource: the user of the resource, or the user of its employee
+	 *	@param ctx context
+	 *	@param resourceId S_Resource_ID
+	 *	@param trxName transaction
+	 *	@return AD_User_ID or -1
+	 */
+	public static int getEmployeeUserId(Properties ctx, int resourceId, String trxName) {
+		if (resourceId <= 0) {
+			return -1;
+		}
+		MResource resource = new MResource(ctx, resourceId, trxName);
+		if (resource.getAD_User_ID() > 0) {
+			return resource.getAD_User_ID();
+		}
+		int userId = -1;
+		if (resource.getHR_Employee_ID() > 0) {
+			userId = DB.getSQLValue(trxName, "SELECT AD_User_ID FROM HR_Employee WHERE HR_Employee_ID = ?",
+				resource.getHR_Employee_ID());
+		}
+		if (userId <= 0) {
+			userId = DB.getSQLValue(trxName, "SELECT AD_User_ID FROM HR_Employee "
+				+ "WHERE S_Resource_ID = ? AND IsActive = 'Y' AND AD_User_ID > 0 ORDER BY HR_Employee_ID",
+				resourceId);
+		}
+		return userId;
+	}	//	getEmployeeUserId
+
+	/**
+	 * 	Only visits from today on are notified
+	 */
+	private static boolean isUpcoming(Timestamp dateFrom) {
+		return dateFrom != null && !dateFrom.before(TimeUtil.getDay(System.currentTimeMillis()));
+	}	//	isUpcoming
+
+	private String getVisitName() {
+		String name = getName();
+		if (Util.isEmpty(name, true) || ".".equals(name.trim())) {
+			return RecordNotification.getMessage(this, "PlannerPushVisit");
+		}
+		return name.trim();
+	}	//	getVisitName
+
+	private static String formatDate(Timestamp date) {
+		return new SimpleDateFormat("dd/MM HH:mm").format(date);
+	}	//	formatDate
 	
 	/**
 	 *  String Representation
@@ -183,7 +363,14 @@ public class MResourceAssignment extends X_S_ResourceAssignment
 		//	 allow to delete, when not confirmed
 		if (isConfirmed())
 			return false;
-		
+		//	The employee who had the visit is told it is gone (the record will not exist: no link)
+		try {
+			if (isVisit() && isActive()) {
+				notifyRemoved(getS_Resource_ID(), getAssignDateFrom(), null);
+			}
+		} catch (Exception e) {
+			log.log(Level.WARNING, "Assignment notification could not be prepared for " + this, e);
+		}
 		return true;
 	}	//	beforeDelete
 	

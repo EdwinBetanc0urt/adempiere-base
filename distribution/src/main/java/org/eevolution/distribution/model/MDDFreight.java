@@ -35,16 +35,17 @@ import org.compiere.util.DisplayType;
 import org.compiere.util.Env;
 import org.compiere.util.Msg;
 import org.compiere.util.Util;
-import org.spin.queue.notification.DefaultNotifier;
-import org.spin.queue.util.QueueLoader;
+import org.spin.queue.notification.RecordNotification;
 
 import java.io.File;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
 import java.util.logging.Level;
+import java.util.stream.Collectors;
 
 /**
  * Domain Model for Freight Order
@@ -273,23 +274,13 @@ public class MDDFreight extends X_DD_Freight implements DocAction, DocOptions {
             if (!Util.isEmpty(getDescription(), true)) {
                 text.append(Env.NL).append(getDescription());
             }
-            DefaultNotifier notifier = (DefaultNotifier) QueueLoader.getInstance()
-                .getQueueManager(DefaultNotifier.QUEUETYPE_DefaultNotifier)
-                .withContext(getCtx())
-                .withTransactionName(get_TrxName())
-                .withOrganizationId(getAD_Org_ID())
-            ;
-            notifier.clearMessage()
-                .withApplicationType(DefaultNotifier.DefaultNotificationType_UserDefined)
-                .withUserId(Env.getAD_User_ID(getCtx()))
-                .withText(text.toString())
-                .withDescription(subject)
-            ;
-            for (int userId : userIds) {
-                notifier.addRecipient(userId);
-            }
-            notifier.withEntity(this);
-            notifier.addToQueue();
+            RecordNotification.queue(
+                this,
+                Arrays.stream(userIds).boxed().collect(Collectors.toList()),
+                subject,
+                text.toString(),
+                this
+            );
         } catch (Exception e) {
             log.log(Level.WARNING, "Driver notification could not be queued for " + getDocumentNo(), e);
         }
