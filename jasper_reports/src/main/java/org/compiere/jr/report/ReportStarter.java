@@ -24,6 +24,7 @@ import org.adempiere.exceptions.DBException;
 import org.compiere.model.MAttachment;
 import org.compiere.model.MAttachmentEntry;
 import org.compiere.model.MProcess;
+import org.compiere.model.MProcessPara;
 import org.compiere.model.PrintInfo;
 import org.compiere.print.MPrintFormat;
 import org.compiere.print.PrintUtil;
@@ -266,6 +267,7 @@ public class ReportStarter implements ProcessCall, ClientProcess
 
 		addProcessParameters(AD_PInstance_ID, params, trxName);
 		addProcessInfoParameters(params, pi.getParameter());
+		convertIdParameters(params, MProcess.get(Env.getCtx(), pi.getAD_Process_ID()));
 
 		reportFile = getReportFile(reportPath, (String)params.get("ReportType"));
 		if (reportFile == null || reportFile.exists() == false)
@@ -362,15 +364,15 @@ public class ReportStarter implements ProcessCall, ClientProcess
             			//	End Yamel Senih)
             }
 
-            if (Record_ID > 0) {
-            	putIdParameter(params, "Record_ID", Record_ID);
+            if (Record_ID > 0 && !params.containsKey("Record_ID")) {
+            	params.put("Record_ID", Integer.valueOf(Record_ID));
             }
-            putIdParameter(params, "AD_PInstance_ID", AD_PInstance_ID);
+            params.put("Context_AD_PInstance_ID", Integer.valueOf(AD_PInstance_ID));
             // FR [3123850] - Add continiuosly needed parameters to Jasper Starter - Carlos Ruiz - GlobalQSS
-            putIdParameter(params, "AD_Client_ID", Env.getAD_Client_ID(Env.getCtx()));
-            putIdParameter(params, "AD_Role_ID", Env.getAD_Role_ID(Env.getCtx()));
-            putIdParameter(params, "AD_User_ID", Env.getAD_User_ID(Env.getCtx()));
-            putIdParameter(params, "AD_Org_ID", Env.getAD_Org_ID(Env.getCtx()));
+            params.put("Context_AD_Client_ID", Integer.valueOf(Env.getAD_Client_ID(Env.getCtx())));
+            params.put("Context_AD_Role_ID", Integer.valueOf(Env.getAD_Role_ID(Env.getCtx())));
+            params.put("Context_AD_User_ID", Integer.valueOf(Env.getAD_User_ID(Env.getCtx())));
+            params.put("Context_AD_Org_ID", Integer.valueOf(Env.getAD_Org_ID(Env.getCtx())));
 
         	Language currLang = Env.getLanguage(Env.getCtx());
         	String printerName = null;
@@ -911,15 +913,33 @@ public class ReportStarter implements ProcessCall, ClientProcess
     }
 
     /**
-     * Put a context ID as BigDecimal unless the execution already provided it;
-     * an existing Integer/Long value is converted to BigDecimal
+     * Convert ID parameters to Integer (null IDs are removed). A parameter is an ID when the
+     * process defines it with an ID reference, or, if undefined, when its name ends with _ID
      */
-    static void putIdParameter(Map<String, Object> params, String name, int value) {
-        Object current = params.get(name);
-        if (current == null) {
-            params.put(name, BigDecimal.valueOf(value));
-        } else if (current instanceof Integer || current instanceof Long) {
-            params.put(name, BigDecimal.valueOf(((Number) current).longValue()));
+    private static void convertIdParameters(Map<String, Object> params, MProcess process) {
+        for (Map.Entry<String, Object> entry : new ArrayList<>(params.entrySet())) {
+            String name = entry.getKey();
+            Object value = entry.getValue();
+            if (value != null && !(value instanceof Number)) {
+                continue;
+            }
+            String baseName = name;
+            MProcessPara definition = process != null ? process.getParameter(name) : null;
+            if (definition == null) {
+                baseName = name.replaceFirst("(_To|1|2)$", "");
+                definition = process != null ? process.getParameter(baseName) : null;
+            }
+            boolean isId = definition != null
+                    ? DisplayType.isID(definition.getAD_Reference_ID())
+                    : baseName.toUpperCase().endsWith("_ID");
+            if (!isId) {
+                continue;
+            }
+            if (value == null) {
+                params.remove(name);
+            } else {
+                params.put(name, Integer.valueOf(((Number) value).intValue()));
+            }
         }
     }
 
