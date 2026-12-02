@@ -50,8 +50,6 @@ import java.util.Properties;
  */
 public class AttachmentUtil {
 	
-	/**	Instance	*/
-	private static AttachmentUtil instance = null;
 	/**	Client	*/
 	private int clientId;
 	/**	Context	*/
@@ -92,15 +90,15 @@ public class AttachmentUtil {
 	}
 	
 	/**
-	 * Get instance for Attachment handler
+	 * Get a new instance for Attachment handler.
+	 * It is a builder with mutable state (client, attachment, file name, data...),
+	 * so each call returns its own instance: a shared singleton was not thread safe
+	 * (concurrent sessions overwrote each other values) and kept the context of the first caller.
 	 * @param context
 	 * @return
 	 */
 	public static AttachmentUtil getInstance(Properties context) {
-		if(instance == null) {
-			instance = new AttachmentUtil(context);
-		}
-		return instance;
+		return new AttachmentUtil(context);
 	}
 	
 	/**
