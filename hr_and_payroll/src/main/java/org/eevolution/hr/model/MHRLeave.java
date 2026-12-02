@@ -27,6 +27,8 @@ import org.compiere.util.DB;
 import org.compiere.util.Env;
 import org.compiere.util.Msg;
 import org.compiere.util.TimeUtil;
+import org.compiere.util.Util;
+import org.spin.queue.notification.RecordNotification;
 import org.spin.hr.util.TNAUtil;
 import org.spin.tar.model.MHRIncidence;
 import org.spin.tar.model.MHRShiftIncidence;
@@ -36,8 +38,11 @@ import java.io.File;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
+import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
+import java.util.logging.Level;
 
 /** Generated Model for HR_Leave
  *  @author Adempiere (generated) 
@@ -272,6 +277,8 @@ public class MHRLeave extends X_HR_Leave implements DocAction, DocOptions {
 	{
 		log.info("rejectIt - " + toString());
 		setIsApproved(false);
+		//	Let the employee know the leave was not approved
+		notifyEmployee("LeavePushRejectedTitle", true);
 		return true;
 	}	//	rejectIt
 	
@@ -310,6 +317,8 @@ public class MHRLeave extends X_HR_Leave implements DocAction, DocOptions {
 		}
 		//	Set Definitive Document No
 		setDefiniteDocumentNo();
+		//	Let the employee know the leave was approved
+		notifyEmployee("LeavePushApprovedTitle", false);
 
 		setProcessed(true);
 		setDocAction(DOCACTION_Close);
@@ -487,23 +496,83 @@ public class MHRLeave extends X_HR_Leave implements DocAction, DocOptions {
 	public boolean voidIt()
 	{
 		log.info("voidIt - " + toString());
+		//	Only an approved (completed) leave used the balance and is notified when voided
+		boolean wasApproved = DOCSTATUS_Completed.equals(getDocStatus()) || DOCSTATUS_Closed.equals(getDocStatus());
 		// Before Void
 		m_processMsg = ModelValidationEngine.get().fireDocValidate(this,ModelValidator.TIMING_BEFORE_VOID);
 		if (m_processMsg != null)
 			return false;
 		addDescription(Msg.getMsg(getCtx(), "Voided"));
-		removeUsedLeave();
+		if (wasApproved) {
+			removeUsedLeave();
+		}
 		//	Remove incidences generated for this leave
 		DB.executeUpdateEx("DELETE FROM HR_Incidence WHERE IsManual = 'N' AND HR_Leave_ID = " + getHR_Leave_ID(), get_TrxName());
 		// After Void
 		m_processMsg = ModelValidationEngine.get().fireDocValidate(this,ModelValidator.TIMING_AFTER_VOID);
 		if (m_processMsg != null)
 			return false;
+		//	Let the employee know an approved leave was voided
+		if (wasApproved) {
+			notifyEmployee("LeavePushVoidedTitle", false);
+		}
 
 		setProcessed(true);
         setDocAction(DOCACTION_None);
 		return true;
 	}	//	voidIt
+
+	/**
+	 * 	Notify the employee of the leave (approved, rejected or voided). The notification is User Defined: the
+	 * 	user gets it on the channels of its notification type (e-mail, note, mobile push), linked to the leave.
+	 * 	The user making the change is not notified. A failure is only logged.
+	 *	@param titleMessage AD_Message of the title
+	 *	@param withDescription add the description of the leave (reason of a rejection)
+	 */
+	private void notifyEmployee(String titleMessage, boolean withDescription) {
+		try {
+			int userId = getEmployeeUserId();
+			if (userId <= 0) {
+				log.fine("Leave without employee user, notification skipped: " + getDocumentNo());
+				return;
+			}
+			if (userId == Env.getAD_User_ID(getCtx())) {
+				return;
+			}
+			String leaveType = getHR_LeaveType_ID() > 0 ? getHR_LeaveType().getName() : getDocumentNo();
+			SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy");
+			StringBuilder text = new StringBuilder(RecordNotification.getMessage(this, "LeavePushBody",
+				leaveType,
+				getStartDate() != null ? dateFormat.format(getStartDate()) : "",
+				getEndDate() != null ? dateFormat.format(getEndDate()) : ""
+			));
+			if (withDescription && !Util.isEmpty(getDescription(), true)) {
+				text.append(Env.NL).append(getDescription().trim());
+			}
+			RecordNotification.queue(this, Collections.singletonList(userId),
+				RecordNotification.getMessage(this, titleMessage), text.toString(), this);
+		} catch (Exception e) {
+			log.log(Level.WARNING, "Leave notification could not be queued for " + getDocumentNo(), e);
+		}
+	}	//	notifyEmployee
+
+	/**
+	 * 	User of the employee: the user of the employee of the leave, else of the active employee of the business
+	 * 	partner, else the user who created the leave.
+	 *	@return AD_User_ID or -1
+	 */
+	private int getEmployeeUserId() {
+		MHREmployee employee = null;
+		if (getHR_Employee_ID() > 0) {
+			employee = MHREmployee.getById(getCtx(), getHR_Employee_ID());
+		} else if (getC_BPartner_ID() > 0) {
+			employee = MHREmployee.getActiveEmployee(getCtx(), getC_BPartner_ID(), get_TrxName());
+		}
+		if (employee != null && employee.getAD_User_ID() > 0) {
+			return employee.getAD_User_ID();
+		}
+		return getCreatedBy() > 0 ? getCreatedBy() : -1;
+	}	//	getEmployeeUserId
 	
 	/**
      *  Add to Description
@@ -613,6 +682,10 @@ public class MHRLeave extends X_HR_Leave implements DocAction, DocOptions {
 					|| docStatus.equals(DocumentEngine.STATUS_InProgress)
 					|| docStatus.equals(DocumentEngine.STATUS_Invalid)) {
 					options[index++] = DocumentEngine.ACTION_Prepare;
+					//	A leave in progress can be rejected (Not Approved): it can be prepared again or voided
+					if (docStatus.equals(DocumentEngine.STATUS_InProgress)) {
+						options[index++] = DocumentEngine.ACTION_Reject;
+					}
 				}
 				//	Complete                    ..  CO
 				else if (docStatus.equals(DocumentEngine.STATUS_Completed)) {
