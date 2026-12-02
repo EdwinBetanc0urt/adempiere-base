@@ -367,7 +367,9 @@ public class ReportStarter implements ProcessCall, ClientProcess
             if (Record_ID > 0 && !params.containsKey("Record_ID")) {
             	params.put("Record_ID", Integer.valueOf(Record_ID));
             }
-            params.put("Context_AD_PInstance_ID", Integer.valueOf(AD_PInstance_ID));
+            if (AD_PInstance_ID > 0 && !params.containsKey("AD_PInstance_ID")) {
+            	params.put("AD_PInstance_ID", Integer.valueOf(AD_PInstance_ID));
+            }
             // FR [3123850] - Add continiuosly needed parameters to Jasper Starter - Carlos Ruiz - GlobalQSS
             params.put("Context_AD_Client_ID", Integer.valueOf(Env.getAD_Client_ID(Env.getCtx())));
             params.put("Context_AD_Role_ID", Integer.valueOf(Env.getAD_Role_ID(Env.getCtx())));
