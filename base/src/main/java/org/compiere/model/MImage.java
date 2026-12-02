@@ -372,6 +372,7 @@ public class MImage extends X_AD_Image
 			try {
 				AttachmentUtil.getInstance()
 					.clear()
+					.withClientId(getAD_Client_ID())
 					.withImageId(getAD_Image_ID())
 					.withFileName(getName())
 					.withDescription(getDescription())
