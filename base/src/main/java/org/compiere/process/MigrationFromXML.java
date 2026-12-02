@@ -12,9 +12,12 @@ import org.eevolution.services.dsl.ProcessBuilder;
 import org.solop.migration.util.IMigrationManagement;
 import org.solop.migration.util.MigrationFactory;
 import org.solop.migration.util.MigrationFinder;
+import org.solop.migration.util.MigrationRepair;
+import org.w3c.dom.Element;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.File;
+import java.sql.Timestamp;
 import java.util.*;
 import java.util.logging.Level;
 
@@ -43,6 +46,23 @@ public class MigrationFromXML extends MigrationFromXMLAbstract {
 		List<File> migrations = loadFiles();
 		long loadElapsed = System.currentTimeMillis() - startTime;
 		log.info("Load Files -> Time elapsed: " + TimeUtil.formatElapsed(loadElapsed));
+		//	The importer skips any migration already registered (Name + SeqNo + EntityType + ReleaseNo), whatever its
+		//	status, so a failed migration would never take a corrected XML. When applying, the registered migrations of
+		//	the files that are not applied (failed, pending) or that miss steps of their XML (incomplete) are repaired
+		//	from the current XML, before and after the import, as the migrator (adempiere-migrate-xml) does
+		//	TODO: allow choosing what is repaired with process parameters (Yes-No or list parameters for the kinds:
+		//	failed, pending, incomplete, empty, changed, and their age new / old, plus the empty mode fill / reapply),
+		//	as REPAIR_MIGRATIONS and REPAIR_EMPTY_MODE of the migrator. For now always MigrationRepair.DEFAULT_KINDS
+		Map<String, Element> xmlMigrations = isApply() ? MigrationRepair.loadXmlMigrations(migrations) : Map.of();
+		Set<String> releases = MigrationRepair.getReleases(xmlMigrations, null);
+		MigrationRepair repair = MigrationRepair.newDefault(new Timestamp(startTime), null);
+		//	One attempt per migration and run: what fails is not retried after the import
+		Set<String> attempted = new HashSet<>();
+		if (isApply() && !xmlMigrations.isEmpty()) {
+			//	The XML inserts of UUID columns must find their (table, UUID) free
+			MigrationRepair.removeGeneratedUuidColumns(xmlMigrations);
+			repair.repair(releases, xmlMigrations, false, true, attempted);
+		}
 		long importStartTime = System.currentTimeMillis();
 		List<Integer> migrationsIds = importMigration(migrations);
 		long importElapsed = System.currentTimeMillis() - importStartTime;
@@ -51,8 +71,21 @@ public class MigrationFromXML extends MigrationFromXMLAbstract {
 		applyMigrations(migrationsIds);
 		long applyElapsed = System.currentTimeMillis() - applyStartTime;
 		log.info("Apply Migrations -> Time elapsed: " + TimeUtil.formatElapsed(applyElapsed));
+		List<String> pending = new ArrayList<>();
+		if (isApply() && !xmlMigrations.isEmpty()) {
+			//	The importer loads files in parallel and swallows the error of a single step, leaving it without
+			//	table/data: repair what is still not applied (failed now or broken by the import)
+			pending = repair.repair(releases, xmlMigrations, true, true, attempted);
+			pending.forEach(migration -> {
+				log.log(Level.SEVERE, "Not applied after repair: " + migration);
+				addLog("Not applied after repair: " + migration);
+			});
+		}
 		long elapsed = System.currentTimeMillis() - startTime;
 		log.info("Total Time elapsed: " + TimeUtil.formatElapsed(elapsed));
+		if (!pending.isEmpty()) {
+			return "Import complete, not applied after repair: " + pending.size();
+		}
 		return "Import complete";
 	}
 
