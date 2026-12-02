@@ -25,7 +25,8 @@ SELECT l.C_Location_ID,
           CASE WHEN NULLIF(TRIM(l.Address1),'') IS NULL THEN '' ELSE ', '||NULLIF(TRIM(l.Address1),'') END
           ||CASE WHEN NULLIF(TRIM(l.Address2),'') IS NULL THEN '' ELSE ', '||NULLIF(TRIM(l.Address2),'') END
           ||CASE WHEN NULLIF(TRIM(COALESCE(TRIM(l.Postal),'')||' '||COALESCE(COALESCE(NULLIF(TRIM(l.City),''),ci.Name),'')),'') IS NULL THEN '' ELSE ', '||NULLIF(TRIM(COALESCE(TRIM(l.Postal),'')||' '||COALESCE(COALESCE(NULLIF(TRIM(l.City),''),ci.Name),'')),'') END
-          ||CASE WHEN COALESCE(r.Name,NULLIF(TRIM(l.RegionName),'')) IS NULL THEN '' ELSE ', '||COALESCE(r.Name,NULLIF(TRIM(l.RegionName),'')) END)) AS DisplayName
+          ||CASE WHEN COALESCE(r.Name,NULLIF(TRIM(l.RegionName),'')) IS NULL THEN '' ELSE ', '||COALESCE(r.Name,NULLIF(TRIM(l.RegionName),'')) END)) AS DisplayName,
+       l.UUID
   FROM C_Location l
   LEFT JOIN C_City ci ON (ci.C_City_ID=l.C_City_ID)
   LEFT JOIN C_Region r ON (r.C_Region_ID=l.C_Region_ID)
