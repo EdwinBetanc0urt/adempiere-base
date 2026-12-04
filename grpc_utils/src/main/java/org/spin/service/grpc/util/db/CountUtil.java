@@ -74,6 +74,32 @@ public class CountUtil {
 	 * @return
 	 */
 	public static int countRecords(String originalSql, String tableName, String tableNameAlias, List<Object> parameters, String transactionName) {
+		final String queryCount = getCountQuery(originalSql, tableName, tableNameAlias);
+		if (queryCount == null) {
+			// whitout `FROM` clause
+			return 0;
+		}
+
+		// Ensure parameters list is not null for `DB.getSQLValueEx`
+		if (parameters == null) {
+			parameters = new ArrayList<Object>();
+		}
+
+		// Execute the count query using Adempiere's DB utility.
+		int recordsLength = DB.getSQLValueEx(transactionName, queryCount, parameters);
+		return recordsLength;
+	}
+
+	/**
+	 * Build the count query from a select query, keeping the main `FROM` clause and removing the main `ORDER BY`.
+	 * The main `FROM` is the one at parenthesis depth 0, so a sub-select over the same table
+	 * (e.g. a display column or a circular reference) is never taken as the main one.
+	 * @param originalSql select query
+	 * @param tableName main table name
+	 * @param tableNameAlias main table alias, can be null
+	 * @return count query, or null if the main `FROM` clause was not found
+	 */
+	public static String getCountQuery(String originalSql, String tableName, String tableNameAlias) {
 		// tableName tableName, tableName AS tableName
 		String tableWithAliases = FromUtil.getPatternTableName(tableName, tableNameAlias);
 
@@ -85,55 +111,28 @@ public class CountUtil {
 		// remove comments and duplicated spaces
 		final String sql = SqlUtil.cleanSQL(originalSql);
 
-		Pattern pattern = Pattern.compile(
-			regex,
-			Pattern.CASE_INSENSITIVE | Pattern.DOTALL
-		);
-		Matcher matcherFrom = pattern
-			.matcher(sql);
-		List<MatchResult> fromWhereParts = matcherFrom.results()
-			.collect(
-				Collectors.toList()
-			)
-		;
-		int positionFrom = -1;
-		if (fromWhereParts != null && fromWhereParts.size() > 0) {
-			// MatchResult lastFrom = fromWhereParts.get(fromWhereParts.size() - 1);
-			MatchResult lastFrom = fromWhereParts.get(0);
-			positionFrom = lastFrom.start();
-		} else {
-			// without JOIN/WHERE/ORDER BY
-			String regexSimply = "\\s+(FROM)\\s+(" + tableWithAliases + ")";
-			Pattern patternSimply = Pattern.compile(
-				regexSimply,
-				Pattern.CASE_INSENSITIVE | Pattern.DOTALL
-			);
-			Matcher matcherFromSimply = patternSimply
-				.matcher(sql);
-			List<MatchResult> fromWherePartsSimply = matcherFromSimply.results()
-				.collect(
-					Collectors.toList()
-				)
-			;
-			if (fromWherePartsSimply != null && fromWherePartsSimply.size() > 0) {
-				// MatchResult lastFrom = fromWherePartsSimply.get(fromWherePartsSimply.size() - 1);
-				MatchResult lastFrom = fromWherePartsSimply.get(0);
-				positionFrom = lastFrom.start();
-			} else {
-				// whitout `FROM` clause
-				return 0;
-			}
+		// without JOIN/WHERE/ORDER BY
+		String regexSimply = "\\s+(FROM)\\s+(" + tableWithAliases + ")";
+
+		// first, the `FROM` of the main query (depth 0), then the nested ones as before
+		int positionFrom = getFromPosition(sql, regex, true);
+		if (positionFrom < 0) {
+			positionFrom = getFromPosition(sql, regexSimply, true);
+		}
+		if (positionFrom < 0) {
+			positionFrom = getFromPosition(sql, regex, false);
+		}
+		if (positionFrom < 0) {
+			positionFrom = getFromPosition(sql, regexSimply, false);
+		}
+		if (positionFrom < 0) {
+			return null;
 		}
 
 		String selectColumn = "SELECT COUNT(*) ";
 
 		// verify if has DISTINCT
-		String distinctPattern = "^\\s*SELECT\\s+DISTINCT\\b";
-		boolean hasDistinct = Pattern.compile(
-			distinctPattern,
-			Pattern.CASE_INSENSITIVE | Pattern.DOTALL
-		).matcher(sql).find();
-		if (hasDistinct) {
+		if (SelectUtil.isDistinct(sql)) {
 			// TODO: Add support with first column
 			// String firstSelectColumn = "*";
 			// selectColumn = "SELECT COUNT(DISTINCT " + firstSelectColumn + ") ";
@@ -141,16 +140,33 @@ public class CountUtil {
 
 		String queryCount = selectColumn + sql.substring(positionFrom, sql.length());
 		// remove order by clause
-		queryCount = OrderByUtil.removeOrderBy(queryCount);
+		return OrderByUtil.removeOrderBy(queryCount);
+	}
 
-		// Ensure parameters list is not null for `DB.getSQLValueEx`
-		if (parameters == null) {
-			parameters = new ArrayList<Object>();
+	/**
+	 * Position of the `FROM` that matches the regex
+	 * @param sql clean SQL
+	 * @param regex pattern of `FROM table ...`
+	 * @param onlyMainQuery true to accept only matches at parenthesis depth 0 (not inside sub-selects),
+	 * false to return the first match wherever it is
+	 * @return position of the whitespace before `FROM`, or -1 if there is no match
+	 */
+	private static int getFromPosition(String sql, String regex, boolean onlyMainQuery) {
+		Matcher matcher = Pattern.compile(
+			regex,
+			Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+		).matcher(sql);
+		List<MatchResult> fromParts = matcher.results()
+			.collect(
+				Collectors.toList()
+			)
+		;
+		for (MatchResult fromPart : fromParts) {
+			if (!onlyMainQuery || SqlUtil.isMainQueryPosition(sql, fromPart.start())) {
+				return fromPart.start();
+			}
 		}
-
-		// Execute the count query using Adempiere's DB utility.
-		int recordsLength = DB.getSQLValueEx(transactionName, queryCount, parameters);
-		return recordsLength;
+		return -1;
 	}
 
 }
