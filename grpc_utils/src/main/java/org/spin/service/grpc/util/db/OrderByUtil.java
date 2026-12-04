@@ -125,26 +125,10 @@ public class OrderByUtil {
 			return -1;
 		}
 		int position = -1;
-		int depth = 0;
-		boolean isLiteral = false;
-		int index = 0;
 		Matcher matcherOrderBy = ANY_ORDER_BY_PATTERN.matcher(sql);
 		while (matcherOrderBy.find()) {
 			int start = matcherOrderBy.start();
-			// parenthesis depth and literal state up to this ORDER BY
-			for (; index < start; index++) {
-				char character = sql.charAt(index);
-				if (character == '\'') {
-					isLiteral = !isLiteral;
-				} else if (!isLiteral) {
-					if (character == '(') {
-						depth++;
-					} else if (character == ')') {
-						depth--;
-					}
-				}
-			}
-			if (depth == 0 && !isLiteral) {
+			if (SqlUtil.isMainQueryPosition(sql, start)) {
 				position = start;
 			}
 		}
