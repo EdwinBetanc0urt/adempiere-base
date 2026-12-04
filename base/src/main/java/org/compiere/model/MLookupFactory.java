@@ -454,6 +454,7 @@ public class MLookupFactory
 		String displayColumnSQL = null, displaySQL = null;
 		boolean IsTranslated = false, isValueDisplayed = false, isAlert = false, isDisplayIdentifier = false;
 		int displayReferenceId = 0, displayReferenceValueId = 0;
+		String displayOrderBySQL = null;
 		//boolean isSOTrx = !"N".equals(Env.getContext(ctx, WindowNo, "IsSOTrx"));
 		int ZoomWindow = 0;
 		int ZoomWindowPO = 0;
@@ -584,6 +585,10 @@ public class MLookupFactory
 					realSQL.append("NVL(").append(displayByTypeSQL).append(",'-1')");
 				else
 					realSQL.append("NVL(").append(displayColumnValue).append(",'-1')");
+				//	a formatted date or number is text: sort by the column value, not by the text
+				if (!isValueDisplayed && displayByTypeSQL != null
+					&& (DisplayType.isDate(displayReferenceId) || DisplayType.isNumeric(displayReferenceId)))
+					displayOrderBySQL = displayColumnValue;
 			}
 			realSQL.append(",").append(TableName).append(".IsActive");
 			realSQL.append(" FROM ").append(TableName);
@@ -619,6 +624,8 @@ public class MLookupFactory
 				s_log.log(Level.SEVERE, "getLookup_Table - " + TableName
 					+ ": ORDER BY must fully qualified: " + OrderByClause);
 		}
+		else if (displayOrderBySQL != null)
+			realSQL.append(" ORDER BY ").append(displayOrderBySQL);
 		else
 			realSQL.append(" ORDER BY 3");
 
@@ -783,8 +790,10 @@ public class MLookupFactory
 		if (isDisplayIdentifier && KeyColumn != null && KeyColumn.endsWith("_ID")) {
 			return getLookup_TableDirEmbed(language, KeyColumn, BaseTable, BaseColumn);
 		}
-		//	Display column is the key itself (shows the ID): display the table identifiers
-		if (Util.isEmpty(displaySQL, true) && isDisplayColumnKey(KeyColumn, DisplayColumn)) {
+		//	Display column is the key itself (shows the ID): display the table identifiers,
+		//	not for a self reference (the embedded query has no alias and would read the same record)
+		if (Util.isEmpty(displaySQL, true) && isDisplayColumnKey(KeyColumn, DisplayColumn)
+			&& !TableName.equalsIgnoreCase(BaseTable)) {
 			return getLookup_TableDirEmbed(language, KeyColumn, BaseTable, BaseColumn);
 		}
 
