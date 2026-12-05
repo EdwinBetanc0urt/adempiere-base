@@ -46,7 +46,8 @@ import org.spin.util.support.IAppSupport;
  * <p>
  * If the value is an existing local file (absolute or relative path) it is
  * returned as is, so other clients that store a server path (e.g. ZK UI) and
- * installations that do not use the storage keep working.
+ * installations that do not use the storage keep working. Values that come from
+ * remote clients must use {@link #withoutLocalFiles()}.
  * <p>
  * Downloaded files live in a temporary directory that is deleted on
  * {@link #close()}:
@@ -67,9 +68,22 @@ public class ResourceFileResolver implements AutoCloseable {
 	public static final long MAX_FILE_SIZE = 1024L * 1024L * 1024L;
 
 	private Path temporaryDirectory;
+	/** Allow to use files of the local disk of the server */
+	private boolean isLocalFilesAllowed = true;
 
 	public static ResourceFileResolver newInstance() {
 		return new ResourceFileResolver();
+	}
+
+	/**
+	 * Resolve only files of the file storage, never a path of the server disk.
+	 * Use it when the value comes from a remote client (e.g. gRPC), so it can not
+	 * point to arbitrary files of the server.
+	 * @return this resolver
+	 */
+	public ResourceFileResolver withoutLocalFiles() {
+		this.isLocalFilesAllowed = false;
+		return this;
 	}
 
 	/**
@@ -107,7 +121,7 @@ public class ResourceFileResolver implements AutoCloseable {
 		//	An existing local file always wins (absolute or relative path), this
 		//	keeps the previous behavior for other clients that store a server path
 		File localFile = new File(value.trim());
-		if (localFile.isFile()) {
+		if (isLocalFilesAllowed && localFile.isFile()) {
 			return localFile;
 		}
 
@@ -119,8 +133,11 @@ public class ResourceFileResolver implements AutoCloseable {
 		try {
 			IS3 fileHandler = getFileHandler();
 			if (fileHandler == null) {
-				if (localFile.isFile()) {
+				if (isLocalFilesAllowed && localFile.isFile()) {
 					return localFile;
+				}
+				if (!isLocalFilesAllowed) {
+					throw new AdempiereException("@FileHandler_ID@ @NotFound@. @SeeClientInfoConfig@");
 				}
 				throw new AdempiereException("@FileName@ @NotFound@: " + value);
 			}
@@ -133,7 +150,7 @@ public class ResourceFileResolver implements AutoCloseable {
 				.withName(fileName)
 			;
 			if (!fileHandler.exists(resourceMetadata)) {
-				if (localFile.isFile()) {
+				if (isLocalFilesAllowed && localFile.isFile()) {
 					return localFile;
 				}
 				throw new AdempiereException("@FileName@ @NotFound@: " + fileName);
