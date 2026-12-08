@@ -22,6 +22,7 @@ import org.compiere.model.MColumn;
 import org.compiere.model.Query;
 import org.compiere.process.ProcessInfo;
 import org.compiere.util.DB;
+import org.compiere.util.Trx;
 import org.eevolution.services.dsl.ProcessBuilder;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -29,13 +30,45 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Generated Process for (Synchronize Dictionary DataBase Differences)
  *  @author Gabriel Escalona
  *  @version Release 3.9.4
+ *
+ *  The optional parameter <code>OnlyMissing</code> (not shown in the window, used by the migrator) restricts the
+ *  synchronization to what does not exist in the database (tables and columns): the differences of an existing
+ *  column (mandatory, default, type) are listed in the log and are not changed.
+ *  A table or column that fails is reported in the log and the next ones continue.
  */
 public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBDifferencesAbstract
 {
+	/**	Only create the missing tables and columns	*/
+	public static final String PARAMETER_ONLY_MISSING = "OnlyMissing";
+	/**	Inconsistency type of a column that does not exist in the database	*/
+	private static final String INCONSISTENCY_NOT_EXISTS = "NE";
+
+	private boolean onlyMissing = false;
+
 	@Override
 	protected void prepare()
 	{
 		super.prepare();
+		onlyMissing = getParameterAsBoolean(PARAMETER_ONLY_MISSING);
+	}
+
+	/**
+	 * Report a failure in the process log and in the terminal, and clean the transaction so the next one can continue
+	 * @param name table or column
+	 * @param message reason
+	 */
+	private void reportFailure(String name, String message) {
+		String text = name + ": " + message;
+		log.warning(text);
+		addLog("@Error@ " + text);
+		try {
+			Trx trx = Trx.get(get_TrxName(), false);
+			if (trx != null) {
+				trx.rollback();
+			}
+		} catch (Exception ignored) {
+			//	Nothing else to do
+		}
 	}
 
 	@Override
@@ -46,10 +79,12 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 		AtomicInteger totalDifferentColumnCount = new AtomicInteger(0);
 		AtomicInteger totalColumnErrorCount = new AtomicInteger(0);
 		AtomicInteger totalTableErrorCount = new AtomicInteger(0);
+		AtomicInteger totalSkippedCount = new AtomicInteger(0);
 		//Mark every existing Column with Differences as RequiresSync
 		String sql = "UPDATE AD_Column c SET RequiresSync = 'Y' " +
 				"WHERE EXISTS (SELECT 1 FROM DictionaryInconsistency di " +
-				"WHERE di.DB_ElementType = 'CO' AND di.DB_Element_ID = c.AD_Column_ID)";
+				"WHERE di.DB_ElementType = 'CO' AND di.DB_Element_ID = c.AD_Column_ID" +
+				(onlyMissing ? " AND di.DB_InconsistencyType = '" + INCONSISTENCY_NOT_EXISTS + "'" : "") + ")";
 		DB.executeUpdate(sql, get_TrxName());
 
 		//For missing Tables, Sync first column from each table
@@ -73,21 +108,21 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 						.execute(get_TrxName());
 					if (processInfo.isError()) {
 						totalTableErrorCount.getAndIncrement();
-						addLog("@Error@ " + tableName + ": " + processInfo.getSummary());
+						reportFailure(tableName, processInfo.getSummary());
 					} else {
 						synchronizedTables.getAndIncrement();
 						addLog(tableName + ": " + processInfo.getSummary());
 					}
 				} catch (Exception e) {
 					totalTableErrorCount.getAndIncrement();
-					addLog("@Error@ " + tableName + ": " + e.getLocalizedMessage());
+					reportFailure(tableName, e.getLocalizedMessage());
 				}
 			}
 		}).onFailure( throwable -> addLog(throwable.getLocalizedMessage()));
 
 
 		//Sync every remaining column with differences (Existing and Non-Existing)
-		sql = "SELECT di.DB_Element_ID, t.TableName || '.' || di.DB_ElementName " +
+		sql = "SELECT di.DB_Element_ID, t.TableName || '.' || di.DB_ElementName, di.DB_InconsistencyType " +
 				"FROM DictionaryInconsistency di " +
 				"INNER JOIN AD_Column c ON (c.AD_Column_ID = di.DB_Element_ID) " +
 				"INNER JOIN AD_Table t ON (t.AD_Table_ID = c.AD_Table_ID) " +
@@ -96,6 +131,13 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 
 			while (resultSet.next()){
 				String columnName = resultSet.getString(2);
+				String inconsistencyType = resultSet.getString(3);
+				if (onlyMissing && !INCONSISTENCY_NOT_EXISTS.equals(inconsistencyType)) {
+					//	Existing column with a difference (type, default, mandatory): it is only listed
+					totalSkippedCount.getAndIncrement();
+					addLog(columnName + " [" + inconsistencyType + "]: difference not synchronized (only missing)");
+					continue;
+				}
 				try{
 					ProcessInfo processInfo = ProcessBuilder.create(getCtx())
 							.process(org.compiere.process.ColumnSync.class)
@@ -105,7 +147,7 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 							.execute(get_TrxName());
 					if (processInfo.isError()) {
 						totalColumnErrorCount.getAndIncrement();
-						addLog("@Error@ " + columnName + ": " + processInfo.getSummary());
+						reportFailure(columnName, processInfo.getSummary());
 					} else {
 						totalDifferentColumnCount.getAndIncrement();
 						addLog(columnName + ": " + processInfo.getSummary());
@@ -113,13 +155,15 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 				} catch (Exception e) {
 					//	A failed column is reported in the log and the next one continues
 					totalColumnErrorCount.getAndIncrement();
-					addLog("@Error@ " + columnName + ": " + e.getLocalizedMessage());
+					reportFailure(columnName, e.getLocalizedMessage());
 				}
 
 			}
 
 		}).onFailure(throwable -> addLog(throwable.getLocalizedMessage()));
 
-		return "@AD_Table_ID@: " + synchronizedTables.get() + " | @AD_Table_ID@ @Error@ " + totalTableErrorCount.get() + " | @AD_Column_ID@: " + totalDifferentColumnCount.get() + " | @AD_Column_ID@ @Error@ " + totalColumnErrorCount.get();
+		return "@AD_Table_ID@: " + synchronizedTables.get() + " | @AD_Table_ID@ @Error@ " + totalTableErrorCount.get()
+				+ " | @AD_Column_ID@: " + totalDifferentColumnCount.get() + " | @AD_Column_ID@ @Error@ " + totalColumnErrorCount.get()
+				+ (onlyMissing ? " | " + totalSkippedCount.get() + " differences listed, not synchronized" : "");
 	}
 }

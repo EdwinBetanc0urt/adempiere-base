@@ -100,6 +100,8 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 	private String failed(Exception e) {
 		failedCount++;
 		hasErrors = true;
+		//	Also in the terminal: the process log is only shown when the process ends
+		log.warning("Synchronize: " + e.getLocalizedMessage());
 		//	A failed statement leaves the transaction aborted (PostgreSQL); every successful sync is committed on its own
 		try {
 			Trx trx = Trx.get(get_TrxName(), false);
