@@ -45,6 +45,7 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 		AtomicInteger synchronizedTables = new AtomicInteger(0);
 		AtomicInteger totalDifferentColumnCount = new AtomicInteger(0);
 		AtomicInteger totalColumnErrorCount = new AtomicInteger(0);
+		AtomicInteger totalTableErrorCount = new AtomicInteger(0);
 		//Mark every existing Column with Differences as RequiresSync
 		String sql = "UPDATE AD_Column c SET RequiresSync = 'Y' " +
 				"WHERE EXISTS (SELECT 1 FROM DictionaryInconsistency di " +
@@ -56,19 +57,29 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 			"WHERE DB_ElementType = 'TA'";
 		DB.runResultSet(get_TrxName(),sql, null, resultSet ->{
 			while (resultSet.next()){
-				String whereClause = "AD_Table_ID = ?";
-				int columnId = new Query(getCtx(), MColumn.Table_Name, whereClause, get_TrxName())
-					.setParameters(resultSet.getInt(1))
-					.setOnlyActiveRecords(true)
-					.firstId();
-				ProcessInfo processInfo = ProcessBuilder.create(getCtx())
-					.process(org.compiere.process.ColumnSync.class)
-					.withTitle("Sync Database")
-					.withRecordId(MColumn.Table_ID , columnId)
-					.withoutTransactionClose()
-					.execute(get_TrxName());
-				synchronizedTables.getAndIncrement();
-				addLog(processInfo.getSummary());
+				//	An error in one table does not stop the next ones
+				try {
+					String whereClause = "AD_Table_ID = ?";
+					int columnId = new Query(getCtx(), MColumn.Table_Name, whereClause, get_TrxName())
+						.setParameters(resultSet.getInt(1))
+						.setOnlyActiveRecords(true)
+						.firstId();
+					ProcessInfo processInfo = ProcessBuilder.create(getCtx())
+						.process(org.compiere.process.ColumnSync.class)
+						.withTitle("Sync Database")
+						.withRecordId(MColumn.Table_ID , columnId)
+						.withoutTransactionClose()
+						.execute(get_TrxName());
+					if (processInfo.isError()) {
+						totalTableErrorCount.getAndIncrement();
+					} else {
+						synchronizedTables.getAndIncrement();
+					}
+					addLog(processInfo.getSummary());
+				} catch (Exception e) {
+					totalTableErrorCount.getAndIncrement();
+					addLog(e.getLocalizedMessage());
+				}
 			}
 		}).onFailure( throwable -> addLog(throwable.getLocalizedMessage()));
 
@@ -86,7 +97,11 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 							.withRecordId(MColumn.Table_ID , resultSet.getInt(1))
 							.withoutTransactionClose()
 							.execute(get_TrxName());
-					totalDifferentColumnCount.getAndIncrement();
+					if (processInfo.isError()) {
+						totalColumnErrorCount.getAndIncrement();
+					} else {
+						totalDifferentColumnCount.getAndIncrement();
+					}
 					addLog(processInfo.getSummary());
 				} catch (Exception e) {
 					totalColumnErrorCount.getAndIncrement();
@@ -97,6 +112,6 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 
 		}).onFailure(throwable -> addLog(throwable.getLocalizedMessage()));
 
-		return "@AD_Table_ID@: " + synchronizedTables.get() + " | @AD_Column_ID@: " + totalDifferentColumnCount.get() + " | @AD_Column_ID@ @Error@ " + totalColumnErrorCount.get();
+		return "@AD_Table_ID@: " + synchronizedTables.get() + " | @AD_Table_ID@ @Error@ " + totalTableErrorCount.get() + " | @AD_Column_ID@: " + totalDifferentColumnCount.get() + " | @AD_Column_ID@ @Error@ " + totalColumnErrorCount.get();
 	}
 }

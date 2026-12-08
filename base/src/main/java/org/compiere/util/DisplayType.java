@@ -583,6 +583,12 @@ public final class DisplayType
 				column.getFieldLength(), column.getAD_Reference_Value_ID());
 		int columnDataLength = getDBDataLength(column.getAD_Reference_ID(), column.getColumnName(), 
 				column.getFieldLength(), column.getAD_Reference_Value_ID());
+		//	A NUMERIC without precision in the database (reported with size 0) accepts any value: it is not a difference
+		if(dataLength == 0
+				&& (dataType == Types.NUMERIC || dataType == Types.DECIMAL)
+				&& (columnDataType == Types.NUMERIC || columnDataType == Types.DECIMAL)) {
+			return true;
+		}
 		if(columnDataType == dataType) {
 			return (columnDataLength == 0 || columnDataLength == dataLength);
 		}

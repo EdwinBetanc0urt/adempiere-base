@@ -1169,7 +1169,8 @@ public class MColumn extends X_AD_Column
 					
 				}
 				//	Throw message
-				if(errorOccured) {
+				//	In report mode nothing is executed, so the message (the SQL) is the result, not an error
+				if(!isOnlyReport && errorOccured) {
 					throw new DBException(returnMessage);
 				}
 			}
