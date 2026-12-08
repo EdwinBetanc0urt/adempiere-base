@@ -53,11 +53,12 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 		DB.executeUpdate(sql, get_TrxName());
 
 		//For missing Tables, Sync first column from each table
-		sql = "SELECT DB_Element_ID FROM DictionaryInconsistency " +
+		sql = "SELECT DB_Element_ID, DB_ElementName FROM DictionaryInconsistency " +
 			"WHERE DB_ElementType = 'TA'";
 		DB.runResultSet(get_TrxName(),sql, null, resultSet ->{
 			while (resultSet.next()){
 				//	An error in one table does not stop the next ones
+				String tableName = resultSet.getString(2);
 				try {
 					String whereClause = "AD_Table_ID = ?";
 					int columnId = new Query(getCtx(), MColumn.Table_Name, whereClause, get_TrxName())
@@ -72,24 +73,29 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 						.execute(get_TrxName());
 					if (processInfo.isError()) {
 						totalTableErrorCount.getAndIncrement();
+						addLog("@Error@ " + tableName + ": " + processInfo.getSummary());
 					} else {
 						synchronizedTables.getAndIncrement();
+						addLog(tableName + ": " + processInfo.getSummary());
 					}
-					addLog(processInfo.getSummary());
 				} catch (Exception e) {
 					totalTableErrorCount.getAndIncrement();
-					addLog(e.getLocalizedMessage());
+					addLog("@Error@ " + tableName + ": " + e.getLocalizedMessage());
 				}
 			}
 		}).onFailure( throwable -> addLog(throwable.getLocalizedMessage()));
 
 
 		//Sync every remaining column with differences (Existing and Non-Existing)
-		sql = "SELECT DB_Element_ID FROM DictionaryInconsistency " +
-				"WHERE DB_ElementType = 'CO'";
+		sql = "SELECT di.DB_Element_ID, t.TableName || '.' || di.DB_ElementName " +
+				"FROM DictionaryInconsistency di " +
+				"INNER JOIN AD_Column c ON (c.AD_Column_ID = di.DB_Element_ID) " +
+				"INNER JOIN AD_Table t ON (t.AD_Table_ID = c.AD_Table_ID) " +
+				"WHERE di.DB_ElementType = 'CO'";
 		DB.runResultSet(get_TrxName(), sql, null, resultSet -> {
 
 			while (resultSet.next()){
+				String columnName = resultSet.getString(2);
 				try{
 					ProcessInfo processInfo = ProcessBuilder.create(getCtx())
 							.process(org.compiere.process.ColumnSync.class)
@@ -99,13 +105,15 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 							.execute(get_TrxName());
 					if (processInfo.isError()) {
 						totalColumnErrorCount.getAndIncrement();
+						addLog("@Error@ " + columnName + ": " + processInfo.getSummary());
 					} else {
 						totalDifferentColumnCount.getAndIncrement();
+						addLog(columnName + ": " + processInfo.getSummary());
 					}
-					addLog(processInfo.getSummary());
 				} catch (Exception e) {
+					//	A failed column is reported in the log and the next one continues
 					totalColumnErrorCount.getAndIncrement();
-					addLog(e.getLocalizedMessage());
+					addLog("@Error@ " + columnName + ": " + e.getLocalizedMessage());
 				}
 
 			}
