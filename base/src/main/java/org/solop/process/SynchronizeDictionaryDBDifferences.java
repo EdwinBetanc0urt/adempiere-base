@@ -82,9 +82,10 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 		AtomicInteger totalSkippedCount = new AtomicInteger(0);
 		//Mark every existing Column with Differences as RequiresSync
 		String sql = "UPDATE AD_Column c SET RequiresSync = 'Y' " +
-				"WHERE EXISTS (SELECT 1 FROM DictionaryInconsistency di " +
-				"WHERE di.DB_ElementType = 'CO' AND di.DB_Element_ID = c.AD_Column_ID" +
-				(onlyMissing ? " AND di.DB_InconsistencyType = '" + INCONSISTENCY_NOT_EXISTS + "'" : "") + ")";
+			"WHERE EXISTS (SELECT 1 FROM DictionaryInconsistency di " +
+			"WHERE di.DB_ElementType = 'CO' AND di.DB_Element_ID = c.AD_Column_ID" +
+			(onlyMissing ? " AND di.DB_InconsistencyType = '" + INCONSISTENCY_NOT_EXISTS + "'" : "") + ")"
+		;
 		DB.executeUpdate(sql, get_TrxName());
 
 		//For missing Tables, Sync first column from each table
@@ -123,10 +124,11 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 
 		//Sync every remaining column with differences (Existing and Non-Existing)
 		sql = "SELECT di.DB_Element_ID, t.TableName || '.' || di.DB_ElementName, di.DB_InconsistencyType " +
-				"FROM DictionaryInconsistency di " +
-				"INNER JOIN AD_Column c ON (c.AD_Column_ID = di.DB_Element_ID) " +
-				"INNER JOIN AD_Table t ON (t.AD_Table_ID = c.AD_Table_ID) " +
-				"WHERE di.DB_ElementType = 'CO'";
+			"FROM DictionaryInconsistency di " +
+			"INNER JOIN AD_Column c ON (c.AD_Column_ID = di.DB_Element_ID) " +
+			"INNER JOIN AD_Table t ON (t.AD_Table_ID = c.AD_Table_ID) " +
+			"WHERE di.DB_ElementType = 'CO'"
+		;
 		DB.runResultSet(get_TrxName(), sql, null, resultSet -> {
 
 			while (resultSet.next()){
@@ -163,7 +165,8 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 		}).onFailure(throwable -> addLog(throwable.getLocalizedMessage()));
 
 		return "@AD_Table_ID@: " + synchronizedTables.get() + " | @AD_Table_ID@ @Error@ " + totalTableErrorCount.get()
-				+ " | @AD_Column_ID@: " + totalDifferentColumnCount.get() + " | @AD_Column_ID@ @Error@ " + totalColumnErrorCount.get()
-				+ (onlyMissing ? " | " + totalSkippedCount.get() + " differences listed, not synchronized" : "");
+			+ " | @AD_Column_ID@: " + totalDifferentColumnCount.get() + " | @AD_Column_ID@ @Error@ " + totalColumnErrorCount.get()
+			+ (onlyMissing ? " | " + totalSkippedCount.get() + " differences listed, not synchronized" : "")
+		;
 	}
 }
