@@ -23,6 +23,7 @@ import java.util.Enumeration;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import org.adempiere.exceptions.AdempiereException;
 import org.apache.tools.ant.Project;
 import org.apache.tools.ant.Target;
 import org.apache.tools.ant.taskdefs.Expand;
@@ -88,8 +89,31 @@ public class CreateZipFile {
 	    GZiper.setOwningTarget(new Target());
 	    GZiper.execute();
 	 }
+	/**
+	 * Validate that every entry of the zip is extracted inside of the destination
+	 * directory (prevents zip-slip, e.g. entries like "../../file").
+	 * @param zipFilepath
+	 * @param destinationDir
+	 */
+	static private void validateEntries(File zipFilepath, File destinationDir) {
+		try (ZipFile zipFile = new ZipFile(zipFilepath)) {
+			String destinationPath = destinationDir.getCanonicalPath() + File.separator;
+			Enumeration<? extends ZipEntry> entries = zipFile.entries();
+			while (entries.hasMoreElements()) {
+				ZipEntry entry = entries.nextElement();
+				File target = new File(destinationDir, entry.getName());
+				if (!target.getCanonicalPath().startsWith(destinationPath)) {
+					throw new AdempiereException("@Invalid@ @FileName@: " + entry.getName());
+				}
+			}
+		} catch (IOException e) {
+			throw new AdempiereException(e);
+		}
+	}
+
 	static public void unpackFile(File zipFilepath, File destinationDir)
     {
+            validateEntries(zipFilepath, destinationDir);
             Expand Unzipper = new Expand();
             Unzipper.setDest(destinationDir);
             Unzipper.setSrc(zipFilepath);

@@ -25,6 +25,7 @@ import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 
 import org.adempiere.core.domains.models.X_AD_Package_Imp_Proc;
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.Adempiere;
 import org.compiere.db.CConnection;
 import org.compiere.util.CLogMgt;
@@ -33,6 +34,7 @@ import org.compiere.util.DB;
 import org.compiere.util.Env;
 import org.compiere.util.Ini;
 import org.compiere.util.Trx;
+import org.spin.eca62.util.ResourceFileResolver;
 import org.spin.util.XMLUtils;
 
 /**
@@ -94,6 +96,14 @@ public class PackIn extends PackInAbstract {
 	 * 
 	 */
 	protected String doIt() throws Exception {
+		//	The source can be a local path or a file uploaded to the storage,
+		//	the downloaded copy is deleted when the process ends
+		try (ResourceFileResolver resourceResolver = ResourceFileResolver.newInstance()) {
+			return doIt(resourceResolver);
+		}
+	}
+
+	private String doIt(ResourceFileResolver resourceResolver) throws Exception {
 
 		X_AD_Package_Imp_Proc packageToImport = new X_AD_Package_Imp_Proc(getCtx(), getRecord_ID(), get_TrxName());
 
@@ -117,7 +127,10 @@ public class PackIn extends PackInAbstract {
 		}
 
 		// Unzip package
-		File zipFilepath = new File(packageToImport.getAD_Package_Source());
+		File zipFilepath = resourceResolver.toLocalFile(packageToImport.getAD_Package_Source());
+		if (zipFilepath == null) {
+			throw new AdempiereException("@AD_Package_Source@ @FillMandatory@");
+		}
 		log.info("zipFilepath->" + zipFilepath);
 		String PackageName = CreateZipFile.getParentDir(zipFilepath);
 		CreateZipFile.unpackFile(zipFilepath, targetDir);
