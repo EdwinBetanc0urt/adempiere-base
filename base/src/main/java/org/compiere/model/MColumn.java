@@ -921,6 +921,8 @@ public class MColumn extends X_AD_Column
 		boolean closeConn = false;
 		
 		boolean errorOccured = true;
+		//	The column was synchronized but could not be made mandatory: the flag stays to show it is still pending
+		boolean isNotNullPending = false;
 
 		String returnMessage = "";
 
@@ -1132,21 +1134,68 @@ public class MColumn extends X_AD_Column
 
 				if (!isOnlyReport)
 				{
+					//	The statements that make the column mandatory (SET NOT NULL) are applied apart: they fail when
+					//	the table already has rows without a value, and that must not undo the rest of the synchronization
+					List<String> hardStatements = new ArrayList<>();
+					List<String> notNullStatements = new ArrayList<>();
+					for (String statement : sql.split(DB.SQLSTATEMENT_SEPARATOR)) {
+						if (Util.isEmpty(statement, true)) {
+							continue;
+						}
+						if (statement.trim().toUpperCase().matches("(?s).*\\sSET\\s+NOT\\s+NULL$")) {
+							notNullStatements.add(statement);
+						} else {
+							hardStatements.add(statement);
+						}
+					}
 					try {
 						log.info("Syncing column " + this.getColumnName() + ": " + sql);
 						log.info("Transaction: " + trxName + ", get_TrxName(): " + get_TrxName());
-						CLogger.resetLast();
-						DB.executeUpdateMultiple(sql, false, trxName);
-						DB.commit(true, trxName);
-						Exception error = CLogger.retrieveException();
-						if (error == null)
-						{
-							returnMessage += "<br>" + MSG_SQLSuccessfullyApplied;
+						String hardSql = String.join(DB.SQLSTATEMENT_SEPARATOR, hardStatements);
+						if (Util.isEmpty(hardSql, true)) {
 							errorOccured = false;
+						} else if (Util.isEmpty(trxName, true)) {
+							//	Without transaction every statement would be confirmed on its own: use one so all are applied or none
+							Trx.run(localTrxName -> DB.executeUpdateMultipleEx(hardSql, localTrxName));
+							errorOccured = false;
+						} else {
+							CLogger.resetLast();
+							DB.executeUpdateMultiple(hardSql, false, trxName);
+							DB.commit(true, trxName);
+							Exception error = CLogger.retrieveException();
+							if (error == null)
+							{
+								errorOccured = false;
+							}
+							else
+							{
+								returnMessage += "<br>" + "@Error@ " + MSG_ErrorSyncingColumn + " " + error.toString();
+							}
 						}
-						else
-						{
-							returnMessage += "<br>" + "@Error@ " + MSG_ErrorSyncingColumn + " " + error.toString();
+						if (!errorOccured) {
+							returnMessage += "<br>" + MSG_SQLSuccessfullyApplied;
+							//	Mandatory: a failure is reported, the column stays as it is and the next ones continue
+							for (String notNullStatement : notNullStatements) {
+								try {
+									if (Util.isEmpty(trxName, true)) {
+										Trx.run(localTrxName -> DB.executeUpdateEx(notNullStatement, localTrxName));
+									} else {
+										Trx trx = Trx.get(trxName, false);
+										java.sql.Savepoint savepoint = trx.setSavepoint(null);
+										try {
+											DB.executeUpdateEx(notNullStatement, trxName);
+										} catch (Exception e) {
+											trx.rollback(savepoint);
+											throw e;
+										}
+									}
+								} catch (Exception e) {
+									isNotNullPending = true;
+									String message = tableName + "." + getColumnName() + ": NOT NULL not applied (the table has rows without value): " + e.getLocalizedMessage();
+									log.warning(message);
+									returnMessage += "<br>" + "@Error@ " + message;
+								}
+							}
 						}
 					}
 					catch (Exception e) 
@@ -1169,7 +1218,8 @@ public class MColumn extends X_AD_Column
 					
 				}
 				//	Throw message
-				if(errorOccured) {
+				//	In report mode nothing is executed, so the message (the SQL) is the result, not an error
+				if(!isOnlyReport && errorOccured) {
 					throw new DBException(returnMessage);
 				}
 			}
@@ -1197,7 +1247,7 @@ public class MColumn extends X_AD_Column
 		}
 
 		//  Success.  Remove the sync flags from this record
-		if (!isOnlyReport && !errorOccured)
+		if (!isOnlyReport && !errorOccured && !isNotNullPending)
 			markSyncComplete();
 
 		return returnMessage;
