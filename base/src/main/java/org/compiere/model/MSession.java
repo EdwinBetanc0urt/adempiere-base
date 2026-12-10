@@ -261,11 +261,23 @@ public class MSession extends X_AD_Session
 	 * that need them (audit/changelog, keepalive on closing sessions) still get
 	 * the row — it is the caller's responsibility to check {@code isProcessed()}.
 	 * Cross-JVM invalidation still requires the distributed cache (pending as Redis).
+	 * When another instance of the same session is saved (e.g. keepAlive), it takes the
+	 * in-memory state of the cached one (active migration, web store flag), so the
+	 * migration log of the session continues in the same AD_Migration.
 	 */
 	@Override
 	protected boolean afterSave(boolean newRecord, boolean success)
 	{
 		if (success && getAD_Session_ID() > 0) {
+			MSession cachedSession = s_sessions.get(getAD_Session_ID());
+			if (cachedSession != null && cachedSession != this) {
+				if (m_migration == null) {
+					m_migration = cachedSession.m_migration;
+				}
+				if (cachedSession.m_webStoreSession) {
+					m_webStoreSession = true;
+				}
+			}
 			s_sessions.put(getAD_Session_ID(), this);
 		}
 		return success;
