@@ -1013,6 +1013,12 @@ public class MColumn extends X_AD_Column
 			int currentColumnSize = 0;
 			String currentTypeName = null;
 			String currentColumnDefault = null;
+			//	Metadata of the column with the old name, used when the column is renamed
+			Boolean oldNotNull = false;
+			int oldDataType = 0;
+			int oldColumnSize = 0;
+			String oldTypeName = null;
+			String oldColumnDefault = null;
 			String columnDefault = getDefaultValueSQL();
 			//
 			//  Find the table.  Tables can be new with no columns assigned.
@@ -1039,6 +1045,11 @@ public class MColumn extends X_AD_Column
 					
 					if (oldColumnName != null && columnName.equalsIgnoreCase(oldColumnName)) {
 						oldColumnExists = true;
+						oldNotNull = DatabaseMetaData.columnNoNulls == rs.getInt("NULLABLE");
+						oldDataType = rs.getInt("DATA_TYPE");
+						oldTypeName = rs.getString("TYPE_NAME");
+						oldColumnSize = rs.getInt("COLUMN_SIZE");
+						oldColumnDefault = rs.getString("COLUMN_DEF");
 					}
 					
 					if (columnName.equalsIgnoreCase(getColumnName())) {
@@ -1053,6 +1064,15 @@ public class MColumn extends X_AD_Column
 				}
 				rs.close();
 				rs = null;
+
+				//	The column will be renamed: what it has now in the database is what the old column has
+				if (oldColumnExists && !currentColumnExists) {
+					currentNotNull = oldNotNull;
+					currentDataType = oldDataType;
+					currentTypeName = oldTypeName;
+					currentColumnSize = oldColumnSize;
+					currentColumnDefault = oldColumnDefault;
+				}
 
 				// Check if the column is part of the primary key of the table
 				boolean isDatabaseKey = false;
@@ -1117,7 +1137,17 @@ public class MColumn extends X_AD_Column
 						log.info(tableName + "." + getColumnName() + ": currentDataType: " + currentDataType + ", currentColumnSize: " + currentColumnSize
 								+ ", isMandatory(): " + isMandatory() + ", currentNotNull: " + currentNotNull
 								+ ", currentColumnDefault: " + currentColumnDefault + ", columnDefault: " + columnDefault);
-						sql = getSQLModify(table, null, isMandatory() != currentNotNull); // Can return a null string
+						//	Rename only when the old column still exists in the database; if not, it was already renamed
+						String renameFrom = oldColumnExists ? oldColumnName : null;
+						//	The old name can belong to another column of the same table in the dictionary (e.g. an old
+						//	NameOldValue that was never synchronized): that database column is not renamed, because its data is not this column's
+						if (renameFrom != null && isColumnNameUsedByOtherColumn(renameFrom)) {
+							String message = tableName + "." + getColumnName() + ": not renamed from " + renameFrom
+									+ ", that name belongs to another column of the table in the dictionary";
+							log.warning(message);
+							throw new AdempiereException(message);
+						}
+						sql = getSQLModify(table, renameFrom, isMandatory() != currentNotNull); // Can return a null string
 					}
 				}
 				// Both exist - which is a problem - so throw an error
@@ -1371,6 +1401,18 @@ public class MColumn extends X_AD_Column
 	public static boolean isAutoSync() {
 		return !"N".equals(MSysConfig.getValue(SYSCONFIG_DATABASE_AUTO_SYNC,"N",Env.getAD_Client_ID(Env.getCtx())));
 	}
+
+	/**
+	 * Verify if another column of the same table in the dictionary has this column name
+	 * @param columnName column name
+	 * @return true when another column uses the name (case insensitive)
+	 */
+	private boolean isColumnNameUsedByOtherColumn(String columnName) {
+		int otherColumnId = DB.getSQLValueEx(get_TrxName(),
+				"SELECT MAX(AD_Column_ID) FROM AD_Column WHERE AD_Table_ID=? AND UPPER(ColumnName)=UPPER(?) AND AD_Column_ID<>?",
+				getAD_Table_ID(), columnName, getAD_Column_ID());
+		return otherColumnId > 0;
+	}	//	isColumnNameUsedByOtherColumn
 
 	/**
 	 * Set the flags for isSyncRequired and NameOldValue when the sync is complete 
