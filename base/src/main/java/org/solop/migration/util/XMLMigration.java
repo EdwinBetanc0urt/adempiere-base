@@ -100,6 +100,13 @@ public class XMLMigration implements IMigrationManagement {
 		return "xml";
 	}
 
+	/**
+	 * Import the migrations of the XML files (loaded in parallel)
+	 * @param files files to import, in the order the migrations must be applied
+	 * @param finder finder of the migrations already registered
+	 * @param transactionName not used: each file is saved in its own transaction
+	 * @return id of each imported migration, in the order of the files (the already registered ones are not included)
+	 */
 	@Override
 	public List<Integer> importMigration(List<File> files, MigrationFinder finder, String transactionName) {
 		if(files == null || files.isEmpty()) {
@@ -122,9 +129,14 @@ public class XMLMigration implements IMigrationManagement {
 		log.log(Level.INFO, "Imported migrations=" + migrationsToApply.size() + " files=" + files.size()
 				+ " threads=" + java.util.concurrent.ForkJoinPool.getCommonPoolParallelism()
 				+ " elapsed=" + (System.currentTimeMillis() - start) + "ms");
-		return migrationsToApply.keySet().stream()
-				.sorted()
-				.map(migrationsToApply::get)
+		//	Applied in the order of the list received, not of the path: the caller sorts the files (by name, folder
+		//	or SeqNo) and may give a corrected copy (errata) from a temporary folder in the place of the original file.
+		//	Sorting by path again would move those copies to the end of the release (or to the start), out of their order
+		return files.stream()
+				.map(file -> migrationsToApply.get(file.getAbsolutePath()))
+				.filter(migrationId -> migrationId != null)
+				//	The same file given twice is applied once
+				.distinct()
 				.collect(Collectors.toList());
 	}
 

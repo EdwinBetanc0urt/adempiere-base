@@ -122,9 +122,12 @@ public class ProtoMigration implements IMigrationManagement {
 				log.log(Level.SEVERE, e.getLocalizedMessage());
 			}
 		});
-		return migrationsToApply.keySet().stream()
-				.sorted()
-				.map(migrationsToApply::get)
+		//	Applied in the order of the list received (the caller sorts the files), as XMLMigration
+		return files.stream()
+				.map(file -> migrationsToApply.get(file.getAbsolutePath()))
+				.filter(migrationId -> migrationId != null)
+				//	The same file given twice is applied once
+				.distinct()
 				.collect(Collectors.toList());
 	}
 
