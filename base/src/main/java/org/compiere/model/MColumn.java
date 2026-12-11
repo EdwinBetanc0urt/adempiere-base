@@ -810,7 +810,10 @@ public class MColumn extends X_AD_Column
 	 * Get the SQL that changes the data type of the column in the database to the one of the dictionary.
 	 * <ul>
 	 * <li>Text that is only longer in the dictionary: <code>ALTER COLUMN ... TYPE VARCHAR(n)</code>.
-	 * A text column already wider in the database needs no change (a decrease could cut values).</li>
+	 * A text column already wider in the database needs no change (a decrease could cut values).
+	 * A <code>CHAR(n)</code> column of the same length is left as it is: it accepts the same values, and the change
+	 * would drop the trailing spaces that some list values have (e.g. AD_Role.UserLevel 'S&nbsp;&nbsp;').
+	 * When it is longer in the dictionary it becomes VARCHAR keeping each value as it was read (padded to n).</li>
 	 * <li>Other data types (PostgreSQL): the default is dropped, the type is changed converting each value
 	 * (<code>USING column::type</code>) and the default is set again. The change is atomic: if a value can not be
 	 * converted (or does not fit), nothing is changed and the error is returned by the database.</li>
@@ -840,6 +843,10 @@ public class MColumn extends X_AD_Column
 		}
 		//	Only a longer text: the values and the default are valid as they are
 		if (isTextLength) {
+			if (isCharDataType(currentDataType)) {
+				//	CHAR to VARCHAR drops the trailing spaces: they are kept, as the value was read from the CHAR column
+				return alterColumn + " TYPE " + dataType + " USING " + getCharValueSQL(columnName, currentColumnSize);
+			}
 			return alterColumn + " TYPE " + dataType;
 		}
 		//	To a text type the value is converted to text first, so a value that does not fit fails instead of being cut
@@ -850,13 +857,17 @@ public class MColumn extends X_AD_Column
 				|| upperDataType.startsWith("NCHAR(")
 				|| upperDataType.equals("CLOB");
 		String castType = isTargetText ? "TEXT" : dataType;
+		String usingValue = columnName + "::" + castType;
+		if (isTargetText && isCharDataType(currentDataType)) {
+			usingValue = getCharValueSQL(columnName, currentColumnSize);
+		}
 		//	The current default may not be convertible to the new type: it is dropped and set again after the change.
 		//	The new default, and the null values set to it, are applied after the change because they may be valid only for the new type.
 		//	They are the same statements that getSQLModify generates, so those are not applied before the change
 		String defaultValue = getDefaultValueSQL();
 		StringBuilder sql = new StringBuilder(alterColumn).append(" DROP DEFAULT")
 				.append(DB.SQLSTATEMENT_SEPARATOR).append(alterColumn).append(" TYPE ").append(dataType)
-				.append(" USING ").append(columnName).append("::").append(castType)
+				.append(" USING ").append(usingValue)
 				.append(DB.SQLSTATEMENT_SEPARATOR).append(alterColumn).append(" SET DEFAULT ").append(defaultValue);
 		if (isMandatory() && defaultValue != null && defaultValue.length() > 0 && !defaultValue.equals("NULL")) {
 			sql.append(DB.SQLSTATEMENT_SEPARATOR).append("UPDATE ").append(table.getTableName())
@@ -896,19 +907,40 @@ public class MColumn extends X_AD_Column
 	/**
 	 * Verify if the column is text in the database and in the dictionary, so a difference is only of length
 	 * @param currentDataType data type of the column in the database (java.sql.Types)
-	 * @return true when both are text (VARCHAR / NVARCHAR); CHAR, numbers, dates, LOBs and keys are left out
+	 * @return true when the dictionary is VARCHAR / NVARCHAR and the database is VARCHAR, NVARCHAR or CHAR;
+	 * numbers, dates, LOBs and keys are left out
 	 */
 	private boolean isTextLengthChange(int currentDataType) {
 		if (isKey()) {
 			return false;
 		}
-		if (currentDataType != Types.VARCHAR && currentDataType != Types.NVARCHAR) {
+		if (currentDataType != Types.VARCHAR && currentDataType != Types.NVARCHAR && !isCharDataType(currentDataType)) {
 			return false;
 		}
 		String dataType = getSQLDataType();
 		String upperDataType = dataType == null ? "" : dataType.toUpperCase();
 		return upperDataType.startsWith("VARCHAR2(") || upperDataType.startsWith("NVARCHAR2(");
 	}	//	isTextLengthChange
+
+	/**
+	 * Verify if the data type of the database is a fixed length text (CHAR / NCHAR)
+	 * @param currentDataType data type of the column in the database (java.sql.Types)
+	 * @return true for CHAR and NCHAR
+	 */
+	private boolean isCharDataType(int currentDataType) {
+		return currentDataType == Types.CHAR || currentDataType == Types.NCHAR;
+	}	//	isCharDataType
+
+	/**
+	 * Get the value of a CHAR column as it is read (padded with spaces to its length), to convert it to another text type.
+	 * A plain cast to text drops the trailing spaces, and some list values have them (e.g. AD_Role.UserLevel 'S&nbsp;&nbsp;').
+	 * @param columnName column name
+	 * @param currentColumnSize length of the CHAR column in the database
+	 * @return SQL expression
+	 */
+	private String getCharValueSQL(String columnName, int currentColumnSize) {
+		return "RPAD(" + columnName + "::TEXT, " + currentColumnSize + ")";
+	}	//	getCharValueSQL
 
 	/**
 	 * 	Get SQL Data Type
