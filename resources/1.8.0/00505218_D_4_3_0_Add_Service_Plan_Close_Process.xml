@@ -1,0 +1,564 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="D" Name="Add_Service_Plan_Close_Process" ReleaseNo="4.3.0" SeqNo="505218">
+    <Comments>Add the Close Service Plan process, which deactivates the service plans of a business partner and their schedules and deletes their pending assignments</Comments>
+    <Step SeqNo="10" StepType="AD">
+      <PO AD_Table_ID="109" Action="I" Record_ID="523973" Table="AD_Message">
+        <Data AD_Column_ID="6765" Column="AD_Message_ID">523973</Data>
+        <Data AD_Column_ID="391" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="392" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="588" Column="IsActive">true</Data>
+        <Data AD_Column_ID="6766" Column="Value">ServicePlan.NotFound</Data>
+        <Data AD_Column_ID="197" Column="MsgType">E</Data>
+        <Data AD_Column_ID="198" Column="MsgText">No active service plan was found for the selected business partner, contract and service plan</Data>
+        <Data AD_Column_ID="199" Column="MsgTip" isNewNull="true"/>
+        <Data AD_Column_ID="7716" Column="EntityType">D</Data>
+        <Data AD_Column_ID="84346" Column="UUID">72179749-445a-5d51-95e4-f8b8580ed5d3</Data>
+        <Data AD_Column_ID="589" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="590" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="591" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="592" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="20" StepType="AD">
+      <PO AD_Table_ID="119" Action="I" Record_ID="0" Table="AD_Message_Trl">
+        <Data AD_Column_ID="6767" Column="AD_Message_ID">523973</Data>
+        <Data AD_Column_ID="341" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="1192" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1193" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="608" Column="IsActive">true</Data>
+        <Data AD_Column_ID="342" Column="MsgText">No se encontró ningún plan de servicio activo para el socio del negocio, contrato y plan de servicio seleccionados</Data>
+        <Data AD_Column_ID="343" Column="MsgTip" isNewNull="true"/>
+        <Data AD_Column_ID="344" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="84347" Column="UUID">64454060-497f-591a-9c63-971934a087e1</Data>
+        <Data AD_Column_ID="609" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="610" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="611" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="612" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="30" StepType="AD">
+      <PO AD_Table_ID="109" Action="I" Record_ID="523974" Table="AD_Message">
+        <Data AD_Column_ID="6765" Column="AD_Message_ID">523974</Data>
+        <Data AD_Column_ID="391" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="392" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="588" Column="IsActive">true</Data>
+        <Data AD_Column_ID="6766" Column="Value">ServicePlan.Closed</Data>
+        <Data AD_Column_ID="197" Column="MsgType">I</Data>
+        <Data AD_Column_ID="198" Column="MsgText">Closed service plans: {0}, deactivated schedules: {1}, deleted pending assignments: {2}, assignments kept as history: {3}</Data>
+        <Data AD_Column_ID="199" Column="MsgTip" isNewNull="true"/>
+        <Data AD_Column_ID="7716" Column="EntityType">D</Data>
+        <Data AD_Column_ID="84346" Column="UUID">57f96aee-7544-5c10-8fd4-9c95f81ad9bf</Data>
+        <Data AD_Column_ID="589" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="590" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="591" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="592" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="40" StepType="AD">
+      <PO AD_Table_ID="119" Action="I" Record_ID="0" Table="AD_Message_Trl">
+        <Data AD_Column_ID="6767" Column="AD_Message_ID">523974</Data>
+        <Data AD_Column_ID="341" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="1192" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1193" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="608" Column="IsActive">true</Data>
+        <Data AD_Column_ID="342" Column="MsgText">Planes de servicio dados de baja: {0}, horarios desactivados: {1}, asignaciones pendientes eliminadas: {2}, asignaciones conservadas como historial: {3}</Data>
+        <Data AD_Column_ID="343" Column="MsgTip" isNewNull="true"/>
+        <Data AD_Column_ID="344" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="84347" Column="UUID">9e5c49c5-5cf2-5410-b2e6-0305891526a3</Data>
+        <Data AD_Column_ID="609" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="610" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="611" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="612" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="50" StepType="AD">
+      <PO AD_Table_ID="109" Action="I" Record_ID="523975" Table="AD_Message">
+        <Data AD_Column_ID="6765" Column="AD_Message_ID">523975</Data>
+        <Data AD_Column_ID="391" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="392" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="588" Column="IsActive">true</Data>
+        <Data AD_Column_ID="6766" Column="Value">ServicePlan.CloseNote</Data>
+        <Data AD_Column_ID="197" Column="MsgType">I</Data>
+        <Data AD_Column_ID="198" Column="MsgText">Closed on {0} by {1}</Data>
+        <Data AD_Column_ID="199" Column="MsgTip" isNewNull="true"/>
+        <Data AD_Column_ID="7716" Column="EntityType">D</Data>
+        <Data AD_Column_ID="84346" Column="UUID">4d98be19-85c2-5d5d-911c-7668fb8e4fdb</Data>
+        <Data AD_Column_ID="589" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="590" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="591" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="592" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="60" StepType="AD">
+      <PO AD_Table_ID="119" Action="I" Record_ID="0" Table="AD_Message_Trl">
+        <Data AD_Column_ID="6767" Column="AD_Message_ID">523975</Data>
+        <Data AD_Column_ID="341" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="1192" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1193" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="608" Column="IsActive">true</Data>
+        <Data AD_Column_ID="342" Column="MsgText">Dado de baja el {0} por {1}</Data>
+        <Data AD_Column_ID="343" Column="MsgTip" isNewNull="true"/>
+        <Data AD_Column_ID="344" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="84347" Column="UUID">72888cad-a6bc-5c75-a01a-35b24286814b</Data>
+        <Data AD_Column_ID="609" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="610" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="611" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="612" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="70" StepType="AD">
+      <PO AD_Table_ID="53058" Action="I" Record_ID="50609" Table="AD_Rule">
+        <Data AD_Column_ID="54248" Column="AD_Rule_ID">50609</Data>
+        <Data AD_Column_ID="54241" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="54242" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="54247" Column="IsActive">true</Data>
+        <Data AD_Column_ID="54252" Column="Value">groovy:ServicePlanClose</Data>
+        <Data AD_Column_ID="54249" Column="Name">ServicePlanClose</Data>
+        <Data AD_Column_ID="54245" Column="Description">Closes the service plans of a business partner and deletes their pending assignments</Data>
+        <Data AD_Column_ID="54246" Column="Help" isNewNull="true"/>
+        <Data AD_Column_ID="54255" Column="EventType">P</Data>
+        <Data AD_Column_ID="54254" Column="RuleType">S</Data>
+        <Data AD_Column_ID="54256" Column="AccessLevel" isNewNull="true"/>
+        <Data AD_Column_ID="54253" Column="EntityType">D</Data>
+        <Data AD_Column_ID="99034" Column="IsRuleClassGenerated">false</Data>
+        <Data AD_Column_ID="84411" Column="UUID">95a11ea4-105d-5b44-8adc-de6b3b0d1596</Data>
+        <Data AD_Column_ID="54257" Column="Script">import org.adempiere.core.domains.models.X_S_ServicePlan
+import org.compiere.model.MUser
+import org.compiere.model.Query
+import org.compiere.util.DB
+import org.compiere.util.DisplayType
+import org.compiere.util.Msg
+
+import java.sql.Timestamp
+
+// groovy:ServicePlanClose
+// Process rule (EventType = P) for #4385: closes the service plans of a business partner that
+// cancelled the service, keeping all the history before the closing date.
+//   - Service plans: the selected one, else the ones of the selected contract, else all of the
+//     business partner (always restricted to the business partner and to active plans).
+//   - Deletes the pending assignments of each plan: AssignmentStatus Planned (or empty), not
+//     confirmed and not referenced by attendance, time expense, order, invoice, project or contract
+//     lines. Assignments with attendance or absence marks (IP, CO, PC, ...) are kept as history.
+//   - Deactivates the plan schedules (direct SQL, so the resource hours validation of
+//     MServiceSchedule is not run) and the plan, adding a closing note to its description.
+// Environment: A_Ctx, A_TrxName, A_AD_Client_ID, A_AD_User_ID, A_Parameter, result
+try {
+    def parameters = binding.hasVariable("A_Parameter") &amp;&amp; A_Parameter != null ? A_Parameter as List : []
+    def parameterAsInt = { String name -&gt;
+        def parameter = parameters.find { it.getParameterName() == name }
+        return parameter == null || parameter.getParameter() == null ? 0 : parameter.getParameterAsInt()
+    }
+    int businessPartnerId = parameterAsInt("C_BPartner_ID")
+    int contractId = parameterAsInt("S_Contract_ID")
+    int servicePlanId = parameterAsInt("S_ServicePlan_ID")
+    if (businessPartnerId &lt;= 0) {
+        return "@Error@ @FillMandatory@ @C_BPartner_ID@"
+    }
+
+    //  Service plans to close
+    StringBuilder whereClause = new StringBuilder("C_BPartner_ID = ?")
+    List&lt;Object&gt; whereParameters = [businessPartnerId]
+    if (contractId &gt; 0) {
+        whereClause.append(" AND S_Contract_ID = ?")
+        whereParameters.add(contractId)
+    }
+    if (servicePlanId &gt; 0) {
+        whereClause.append(" AND S_ServicePlan_ID = ?")
+        whereParameters.add(servicePlanId)
+    }
+    List&lt;X_S_ServicePlan&gt; servicePlans = new Query(A_Ctx, X_S_ServicePlan.Table_Name, whereClause.toString(), A_TrxName)
+            .setParameters(whereParameters)
+            .setClient_ID()
+            .setOnlyActiveRecords(true)
+            .setOrderBy(X_S_ServicePlan.COLUMNNAME_S_ServicePlan_ID)
+            .list()
+    if (servicePlans.isEmpty()) {
+        return "@Error@ @ServicePlan.NotFound@"
+    }
+
+    //  Pending assignments: planned (or empty status), not confirmed and not used by any document
+    String deleteAssignments = "DELETE FROM S_ResourceAssignment ra "
+            + "WHERE (ra.S_ServicePlan_ID = ? "
+            + "OR ra.S_ServiceSchedule_ID IN (SELECT ss.S_ServiceSchedule_ID FROM S_ServiceSchedule ss WHERE ss.S_ServicePlan_ID = ?)) "
+            + "AND COALESCE(ra.AssignmentStatus, 'PL') = 'PL' "
+            + "AND ra.IsConfirmed = 'N' "
+            + "AND NOT EXISTS (SELECT 1 FROM HR_AttendanceRecord r WHERE r.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
+            + "AND NOT EXISTS (SELECT 1 FROM HR_AttendanceBatch b WHERE b.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
+            + "AND NOT EXISTS (SELECT 1 FROM S_TimeExpenseLine tel WHERE tel.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
+            + "AND NOT EXISTS (SELECT 1 FROM C_OrderLine ol WHERE ol.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
+            + "AND NOT EXISTS (SELECT 1 FROM C_InvoiceLine il WHERE il.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
+            + "AND NOT EXISTS (SELECT 1 FROM C_ProjectLine pl WHERE pl.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
+            + "AND NOT EXISTS (SELECT 1 FROM S_ContractLine cl WHERE cl.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID)"
+    String deactivateSchedules = "UPDATE S_ServiceSchedule SET IsActive = 'N', Updated = now(), UpdatedBy = ? "
+            + "WHERE S_ServicePlan_ID = ? AND IsActive = 'Y'"
+    String keptAssignments = "SELECT COUNT(*) FROM S_ResourceAssignment ra "
+            + "WHERE ra.S_ServicePlan_ID = ? "
+            + "OR ra.S_ServiceSchedule_ID IN (SELECT ss.S_ServiceSchedule_ID FROM S_ServiceSchedule ss WHERE ss.S_ServicePlan_ID = ?)"
+
+    //  Closing note for the plan description: "Closed on &lt;date&gt; by &lt;user&gt;"
+    Timestamp now = new Timestamp(System.currentTimeMillis())
+    String userName = MUser.get(A_Ctx, A_AD_User_ID)?.getName() ?: String.valueOf(A_AD_User_ID)
+    String closingNote = Msg.getMsg(A_Ctx, "ServicePlan.CloseNote",
+            [DisplayType.getDateFormat(DisplayType.Date).format(now), userName] as Object[])
+
+    int deletedAssignments = 0
+    int deactivatedSchedules = 0
+    int keptAssignmentsCount = 0
+    servicePlans.each { servicePlan -&gt;
+        int planId = servicePlan.getS_ServicePlan_ID()
+        deletedAssignments += DB.executeUpdateEx(deleteAssignments, [planId, planId] as Object[], A_TrxName)
+        deactivatedSchedules += DB.executeUpdateEx(deactivateSchedules, [A_AD_User_ID, planId] as Object[], A_TrxName)
+        keptAssignmentsCount += DB.getSQLValueEx(A_TrxName, keptAssignments, planId, planId)
+
+        String description = servicePlan.getDescription()
+        description = description == null || description.trim().isEmpty() ? closingNote : description + " | " + closingNote
+        if (description.length() &gt; 255) {
+            description = description.substring(0, 255)
+        }
+        servicePlan.setDescription(description)
+        servicePlan.setIsActive(false)
+        servicePlan.saveEx()
+    }
+    return Msg.getMsg(A_Ctx, "ServicePlan.Closed",
+            [servicePlans.size(), deactivatedSchedules, deletedAssignments, keptAssignmentsCount] as Object[])
+} catch (Exception e) {
+    return "@Error@ " + (e.getLocalizedMessage() ?: e.toString())
+}</Data>
+        <Data AD_Column_ID="54243" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="54244" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="54250" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="54251" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="80" StepType="AD">
+      <PO AD_Table_ID="284" Action="I" Record_ID="200214" Table="AD_Process">
+        <Data AD_Column_ID="2801" Column="AD_Process_ID">200214</Data>
+        <Data AD_Column_ID="2802" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2803" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2804" Column="IsActive">true</Data>
+        <Data AD_Column_ID="4023" Column="Value">ServicePlanClose</Data>
+        <Data AD_Column_ID="2809" Column="Name">Close Service Plan</Data>
+        <Data AD_Column_ID="2810" Column="Description">Deactivates the service plans of a business partner and deletes their pending assignments</Data>
+        <Data AD_Column_ID="2811" Column="Help">Use it when a customer cancels the service. Closes the selected service plan, or the service plans of the selected contract, or all the active service plans of the business partner. Each plan and its schedules are deactivated, so no more assignments are generated, and a closing note is added to the plan description. Pending assignments (planned, not confirmed and without attendance, time expense, order, invoice, project or contract lines) are deleted; the rest are kept as history.</Data>
+        <Data AD_Column_ID="4656" Column="Classname">@script:groovy:ServicePlanClose</Data>
+        <Data AD_Column_ID="5790" Column="AccessLevel">3</Data>
+        <Data AD_Column_ID="6485" Column="EntityType">D</Data>
+        <Data AD_Column_ID="3371" Column="IsReport">false</Data>
+        <Data AD_Column_ID="4214" Column="IsDirectPrint">false</Data>
+        <Data AD_Column_ID="12458" Column="IsBetaFunctionality">false</Data>
+        <Data AD_Column_ID="14084" Column="IsServerProcess">false</Data>
+        <Data AD_Column_ID="50181" Column="ShowHelp">Y</Data>
+        <Data AD_Column_ID="57920" Column="CopyFromProcess">N</Data>
+        <Data AD_Column_ID="78843" Column="GenerateClass">N</Data>
+        <Data AD_Column_ID="6652" Column="Statistic_Count">0</Data>
+        <Data AD_Column_ID="6653" Column="Statistic_Seconds">0</Data>
+        <Data AD_Column_ID="4374" Column="AD_ReportView_ID" isNewNull="true"/>
+        <Data AD_Column_ID="7752" Column="AD_PrintFormat_ID" isNewNull="true"/>
+        <Data AD_Column_ID="11834" Column="AD_Workflow_ID" isNewNull="true"/>
+        <Data AD_Column_ID="11563" Column="WorkflowValue" isNewNull="true"/>
+        <Data AD_Column_ID="2813" Column="ProcedureName" isNewNull="true"/>
+        <Data AD_Column_ID="50182" Column="JasperReport" isNewNull="true"/>
+        <Data AD_Column_ID="63488" Column="AD_Browse_ID" isNewNull="true"/>
+        <Data AD_Column_ID="56515" Column="AD_Form_ID" isNewNull="true"/>
+        <Data AD_Column_ID="101781" Column="SP003_IsMultiSelection">false</Data>
+        <Data AD_Column_ID="105743" Column="DocBaseURL" isNewNull="true"/>
+        <Data AD_Column_ID="107673" Column="ExecutionMode" isNewNull="true"/>
+        <Data AD_Column_ID="84383" Column="UUID">2fa14586-c669-5689-91be-ae26e8d3c77a</Data>
+        <Data AD_Column_ID="2805" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2806" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2807" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2808" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="90" StepType="AD">
+      <PO AD_Table_ID="287" Action="I" Record_ID="0" Table="AD_Process_Trl">
+        <Data AD_Column_ID="2843" Column="AD_Process_ID">200214</Data>
+        <Data AD_Column_ID="2844" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="2845" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2846" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2847" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2852" Column="Name">Dar de Baja Plan de Servicio</Data>
+        <Data AD_Column_ID="2853" Column="Description">Desactiva los planes de servicio de un socio del negocio y elimina sus asignaciones pendientes</Data>
+        <Data AD_Column_ID="2854" Column="Help">Úselo cuando un cliente da de baja el servicio. Da de baja el plan de servicio seleccionado, o los planes de servicio del contrato seleccionado, o todos los planes de servicio activos del socio del negocio. Cada plan y sus horarios se desactivan, por lo que no se generan más asignaciones, y se agrega una nota de baja a la descripción del plan. Las asignaciones pendientes (planificadas, no confirmadas y sin asistencia, parte de horas, orden, factura, línea de proyecto o de contrato) se eliminan; las demás se conservan como historial.</Data>
+        <Data AD_Column_ID="2855" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="84387" Column="UUID">e23b4bcc-f94c-5d67-8986-0771bed6b12b</Data>
+        <Data AD_Column_ID="2848" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2849" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2850" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2851" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="100" StepType="AD">
+      <PO AD_Table_ID="108" Action="I" Record_ID="300117" Table="AD_Val_Rule">
+        <Data AD_Column_ID="187" Column="AD_Val_Rule_ID">300117</Data>
+        <Data AD_Column_ID="387" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="388" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="583" Column="IsActive">true</Data>
+        <Data AD_Column_ID="188" Column="Name">S_Contract of Business Partner</Data>
+        <Data AD_Column_ID="189" Column="Description">Contracts of the selected business partner</Data>
+        <Data AD_Column_ID="192" Column="Type">S</Data>
+        <Data AD_Column_ID="193" Column="Code">S_Contract.C_BPartner_ID=@C_BPartner_ID@</Data>
+        <Data AD_Column_ID="7715" Column="EntityType">D</Data>
+        <Data AD_Column_ID="84460" Column="UUID">83f66f3c-b10a-504e-ad05-88c342d59937</Data>
+        <Data AD_Column_ID="584" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="585" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="586" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="587" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="110" StepType="AD">
+      <PO AD_Table_ID="108" Action="I" Record_ID="300118" Table="AD_Val_Rule">
+        <Data AD_Column_ID="187" Column="AD_Val_Rule_ID">300118</Data>
+        <Data AD_Column_ID="387" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="388" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="583" Column="IsActive">true</Data>
+        <Data AD_Column_ID="188" Column="Name">S_ServicePlan of Business Partner</Data>
+        <Data AD_Column_ID="189" Column="Description">Active service plans of the selected business partner</Data>
+        <Data AD_Column_ID="192" Column="Type">S</Data>
+        <Data AD_Column_ID="193" Column="Code">S_ServicePlan.IsActive='Y' AND S_ServicePlan.C_BPartner_ID=@C_BPartner_ID@</Data>
+        <Data AD_Column_ID="7715" Column="EntityType">D</Data>
+        <Data AD_Column_ID="84460" Column="UUID">57b49559-d05b-5b80-88ab-66c1b6df5f11</Data>
+        <Data AD_Column_ID="584" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="585" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="586" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="587" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="120" StepType="AD">
+      <PO AD_Table_ID="285" Action="I" Record_ID="202688" Table="AD_Process_Para">
+        <Data AD_Column_ID="2814" Column="AD_Process_Para_ID">202688</Data>
+        <Data AD_Column_ID="2815" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2816" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2817" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2825" Column="AD_Process_ID">200214</Data>
+        <Data AD_Column_ID="2826" Column="SeqNo">10</Data>
+        <Data AD_Column_ID="4017" Column="ColumnName">C_BPartner_ID</Data>
+        <Data AD_Column_ID="7729" Column="AD_Element_ID">187</Data>
+        <Data AD_Column_ID="2822" Column="Name">Business Partner</Data>
+        <Data AD_Column_ID="2823" Column="Description">Identifies a Business Partner</Data>
+        <Data AD_Column_ID="2824" Column="Help">A Business Partner is anyone with whom you transact.  This can include Vendor, Customer, Employee or Salesperson</Data>
+        <Data AD_Column_ID="2827" Column="AD_Reference_ID">30</Data>
+        <Data AD_Column_ID="2828" Column="AD_Reference_Value_ID" isNewNull="true"/>
+        <Data AD_Column_ID="3736" Column="AD_Val_Rule_ID" isNewNull="true"/>
+        <Data AD_Column_ID="3737" Column="FieldLength">10</Data>
+        <Data AD_Column_ID="3738" Column="IsMandatory">true</Data>
+        <Data AD_Column_ID="2830" Column="IsRange">false</Data>
+        <Data AD_Column_ID="5819" Column="IsCentrallyMaintained">true</Data>
+        <Data AD_Column_ID="81287" Column="IsInfoOnly">false</Data>
+        <Data AD_Column_ID="3739" Column="DefaultValue" isNewNull="true"/>
+        <Data AD_Column_ID="5593" Column="DefaultValue2" isNewNull="true"/>
+        <Data AD_Column_ID="3740" Column="VFormat" isNewNull="true"/>
+        <Data AD_Column_ID="3741" Column="ValueMin" isNewNull="true"/>
+        <Data AD_Column_ID="3742" Column="ValueMax" isNewNull="true"/>
+        <Data AD_Column_ID="56299" Column="ReadOnlyLogic" isNewNull="true"/>
+        <Data AD_Column_ID="56300" Column="DisplayLogic" isNewNull="true"/>
+        <Data AD_Column_ID="7728" Column="EntityType">D</Data>
+        <Data AD_Column_ID="84385" Column="UUID">fcb22bf2-3055-56f2-8537-98d4f5cf4491</Data>
+        <Data AD_Column_ID="2818" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2819" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2820" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2821" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="130" StepType="AD">
+      <PO AD_Table_ID="286" Action="I" Record_ID="202688" Table="AD_Process_Para_Trl">
+        <Data AD_Column_ID="2831" Column="AD_Process_Para_ID">202688</Data>
+        <Data AD_Column_ID="2832" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="2833" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2834" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2835" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2840" Column="Name">Socio del Negocio</Data>
+        <Data AD_Column_ID="2841" Column="Description">Identifica un Socio del Negocio</Data>
+        <Data AD_Column_ID="3743" Column="Help">Un Socio del Negocio es cualquiera con quien usted realiza transacciones. Este puede incluir Proveedores; Clientes; Empleados o Vendedores.</Data>
+        <Data AD_Column_ID="2842" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="84386" Column="UUID">7ee3352b-4c84-5ebb-9a04-bfac4068cfc7</Data>
+        <Data AD_Column_ID="2836" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2837" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2838" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2839" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="140" StepType="AD">
+      <PO AD_Table_ID="285" Action="I" Record_ID="202689" Table="AD_Process_Para">
+        <Data AD_Column_ID="2814" Column="AD_Process_Para_ID">202689</Data>
+        <Data AD_Column_ID="2815" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2816" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2817" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2825" Column="AD_Process_ID">200214</Data>
+        <Data AD_Column_ID="2826" Column="SeqNo">20</Data>
+        <Data AD_Column_ID="4017" Column="ColumnName">S_Contract_ID</Data>
+        <Data AD_Column_ID="7729" Column="AD_Element_ID">60114</Data>
+        <Data AD_Column_ID="2822" Column="Name">Contract</Data>
+        <Data AD_Column_ID="2823" Column="Description">Contract</Data>
+        <Data AD_Column_ID="2824" Column="Help" isNewNull="true"/>
+        <Data AD_Column_ID="2827" Column="AD_Reference_ID">30</Data>
+        <Data AD_Column_ID="2828" Column="AD_Reference_Value_ID" isNewNull="true"/>
+        <Data AD_Column_ID="3736" Column="AD_Val_Rule_ID">300117</Data>
+        <Data AD_Column_ID="3737" Column="FieldLength">10</Data>
+        <Data AD_Column_ID="3738" Column="IsMandatory">false</Data>
+        <Data AD_Column_ID="2830" Column="IsRange">false</Data>
+        <Data AD_Column_ID="5819" Column="IsCentrallyMaintained">true</Data>
+        <Data AD_Column_ID="81287" Column="IsInfoOnly">false</Data>
+        <Data AD_Column_ID="3739" Column="DefaultValue" isNewNull="true"/>
+        <Data AD_Column_ID="5593" Column="DefaultValue2" isNewNull="true"/>
+        <Data AD_Column_ID="3740" Column="VFormat" isNewNull="true"/>
+        <Data AD_Column_ID="3741" Column="ValueMin" isNewNull="true"/>
+        <Data AD_Column_ID="3742" Column="ValueMax" isNewNull="true"/>
+        <Data AD_Column_ID="56299" Column="ReadOnlyLogic" isNewNull="true"/>
+        <Data AD_Column_ID="56300" Column="DisplayLogic" isNewNull="true"/>
+        <Data AD_Column_ID="7728" Column="EntityType">D</Data>
+        <Data AD_Column_ID="84385" Column="UUID">787c5122-070e-509a-b976-710295825183</Data>
+        <Data AD_Column_ID="2818" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2819" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2820" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2821" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="150" StepType="AD">
+      <PO AD_Table_ID="286" Action="I" Record_ID="202689" Table="AD_Process_Para_Trl">
+        <Data AD_Column_ID="2831" Column="AD_Process_Para_ID">202689</Data>
+        <Data AD_Column_ID="2832" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="2833" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2834" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2835" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2840" Column="Name">Contrato</Data>
+        <Data AD_Column_ID="2841" Column="Description">Contrato</Data>
+        <Data AD_Column_ID="3743" Column="Help" isNewNull="true"/>
+        <Data AD_Column_ID="2842" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="84386" Column="UUID">472b7963-5d49-5ef7-8faa-d514cc4250d3</Data>
+        <Data AD_Column_ID="2836" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2837" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2838" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2839" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="160" StepType="AD">
+      <PO AD_Table_ID="285" Action="I" Record_ID="202690" Table="AD_Process_Para">
+        <Data AD_Column_ID="2814" Column="AD_Process_Para_ID">202690</Data>
+        <Data AD_Column_ID="2815" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2816" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2817" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2825" Column="AD_Process_ID">200214</Data>
+        <Data AD_Column_ID="2826" Column="SeqNo">30</Data>
+        <Data AD_Column_ID="4017" Column="ColumnName">S_ServicePlan_ID</Data>
+        <Data AD_Column_ID="7729" Column="AD_Element_ID">63563</Data>
+        <Data AD_Column_ID="2822" Column="Name">Service Plan</Data>
+        <Data AD_Column_ID="2823" Column="Description">Operational service plan</Data>
+        <Data AD_Column_ID="2824" Column="Help">The Service Plan defines a specific service plan. It contains the frequency, billable status, and weekly hours for the service.</Data>
+        <Data AD_Column_ID="2827" Column="AD_Reference_ID">19</Data>
+        <Data AD_Column_ID="2828" Column="AD_Reference_Value_ID" isNewNull="true"/>
+        <Data AD_Column_ID="3736" Column="AD_Val_Rule_ID">300118</Data>
+        <Data AD_Column_ID="3737" Column="FieldLength">10</Data>
+        <Data AD_Column_ID="3738" Column="IsMandatory">false</Data>
+        <Data AD_Column_ID="2830" Column="IsRange">false</Data>
+        <Data AD_Column_ID="5819" Column="IsCentrallyMaintained">true</Data>
+        <Data AD_Column_ID="81287" Column="IsInfoOnly">false</Data>
+        <Data AD_Column_ID="3739" Column="DefaultValue" isNewNull="true"/>
+        <Data AD_Column_ID="5593" Column="DefaultValue2" isNewNull="true"/>
+        <Data AD_Column_ID="3740" Column="VFormat" isNewNull="true"/>
+        <Data AD_Column_ID="3741" Column="ValueMin" isNewNull="true"/>
+        <Data AD_Column_ID="3742" Column="ValueMax" isNewNull="true"/>
+        <Data AD_Column_ID="56299" Column="ReadOnlyLogic" isNewNull="true"/>
+        <Data AD_Column_ID="56300" Column="DisplayLogic" isNewNull="true"/>
+        <Data AD_Column_ID="7728" Column="EntityType">D</Data>
+        <Data AD_Column_ID="84385" Column="UUID">b07e0fa9-9234-53f4-b8c6-032c711eaf5e</Data>
+        <Data AD_Column_ID="2818" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2819" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2820" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2821" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="170" StepType="AD">
+      <PO AD_Table_ID="286" Action="I" Record_ID="202690" Table="AD_Process_Para_Trl">
+        <Data AD_Column_ID="2831" Column="AD_Process_Para_ID">202690</Data>
+        <Data AD_Column_ID="2832" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="2833" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2834" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2835" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2840" Column="Name">Plan de Servicio</Data>
+        <Data AD_Column_ID="2841" Column="Description">Plan de servicio operativo</Data>
+        <Data AD_Column_ID="3743" Column="Help">El Plan de Servicio define un plan de servicio específico. Contiene la frecuencia, estado de facturación y horas semanales del servicio.</Data>
+        <Data AD_Column_ID="2842" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="84386" Column="UUID">cd53be83-009e-56fb-9d02-3a4a0c037199</Data>
+        <Data AD_Column_ID="2836" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2837" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2838" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="2839" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="180" StepType="AD">
+      <PO AD_Table_ID="116" Action="I" Record_ID="200151" Table="AD_Menu">
+        <Data AD_Column_ID="228" Column="AD_Menu_ID">200151</Data>
+        <Data AD_Column_ID="399" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="400" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="598" Column="IsActive">true</Data>
+        <Data AD_Column_ID="229" Column="Name">Close Service Plan</Data>
+        <Data AD_Column_ID="230" Column="Description">Deactivates the service plans of a business partner and deletes their pending assignments</Data>
+        <Data AD_Column_ID="232" Column="Action">P</Data>
+        <Data AD_Column_ID="3375" Column="AD_Process_ID">200214</Data>
+        <Data AD_Column_ID="233" Column="AD_Window_ID" isNewNull="true"/>
+        <Data AD_Column_ID="234" Column="AD_Workflow_ID" isNewNull="true"/>
+        <Data AD_Column_ID="235" Column="AD_Task_ID" isNewNull="true"/>
+        <Data AD_Column_ID="4621" Column="AD_Form_ID" isNewNull="true"/>
+        <Data AD_Column_ID="6297" Column="AD_Workbench_ID" isNewNull="true"/>
+        <Data AD_Column_ID="57960" Column="AD_Browse_ID" isNewNull="true"/>
+        <Data AD_Column_ID="1169" Column="IsSummary">false</Data>
+        <Data AD_Column_ID="4426" Column="IsSOTrx">false</Data>
+        <Data AD_Column_ID="6651" Column="IsReadOnly">false</Data>
+        <Data AD_Column_ID="59134" Column="IsCentrallyMaintained">true</Data>
+        <Data AD_Column_ID="7721" Column="EntityType">D</Data>
+        <Data AD_Column_ID="104730" Column="WebPath" isNewNull="true"/>
+        <Data AD_Column_ID="104002" Column="AD_Module_ID">50008</Data>
+        <Data AD_Column_ID="104003" Column="AD_SubModule_ID">50026</Data>
+        <Data AD_Column_ID="105744" Column="DocBaseURL" isNewNull="true"/>
+        <Data AD_Column_ID="84344" Column="UUID">cc22d297-6dae-561f-a6ad-8c72ee0500e6</Data>
+        <Data AD_Column_ID="599" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="600" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="601" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="602" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="190" StepType="AD">
+      <PO AD_Table_ID="120" Action="I" Record_ID="200151" Table="AD_Menu_Trl">
+        <Data AD_Column_ID="245" Column="AD_Menu_ID">200151</Data>
+        <Data AD_Column_ID="246" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="1194" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1195" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="636" Column="IsActive">true</Data>
+        <Data AD_Column_ID="247" Column="Name">Dar de Baja Plan de Servicio</Data>
+        <Data AD_Column_ID="248" Column="Description">Desactiva los planes de servicio de un socio del negocio y elimina sus asignaciones pendientes</Data>
+        <Data AD_Column_ID="249" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="84345" Column="UUID">80e860da-3288-5899-a904-db5064637726</Data>
+        <Data AD_Column_ID="637" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="638" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="639" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="640" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="200" StepType="AD">
+      <PO AD_Table_ID="452" Action="I" Record_ID="200151" Table="AD_TreeNodeMM">
+        <Data AD_Column_ID="6160" Column="AD_Tree_ID">10</Data>
+        <Data AD_Column_ID="6161" Column="Node_ID">200151</Data>
+        <Data AD_Column_ID="6162" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="6149" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="6150" Column="IsActive">true</Data>
+        <Data AD_Column_ID="6155" Column="Parent_ID">0</Data>
+        <Data AD_Column_ID="6157" Column="SeqNo">999</Data>
+        <Data AD_Column_ID="84442" Column="UUID">1917ba37-69a9-5b5d-835e-2335875e8e3a</Data>
+        <Data AD_Column_ID="6151" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="6152" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="6153" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="6154" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="210" StepType="AD">
+      <PO AD_Table_ID="452" Action="U" Record_ID="200151" Table="AD_TreeNodeMM">
+        <Data AD_Column_ID="6161" Column="Node_ID" oldValue="200151">200151</Data>
+        <Data AD_Column_ID="6155" Column="Parent_ID" oldValue="0">271</Data>
+        <Data AD_Column_ID="6157" Column="SeqNo" oldValue="999">15</Data>
+        <Data AD_Column_ID="6160" Column="AD_Tree_ID" oldValue="10">10</Data>
+      </PO>
+    </Step>
+  </Migration>
+</Migrations>
