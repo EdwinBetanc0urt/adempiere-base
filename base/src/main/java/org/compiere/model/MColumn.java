@@ -35,6 +35,7 @@ import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -806,6 +807,47 @@ public class MColumn extends X_AD_Column
 	}	//	getSQLModify
 
 	/**
+	 * Get the SQL that increases the length of a text column, when only its length is different in the database.
+	 * Other data type changes, and length decreases (they could cut values), are not generated: they must be done manually.
+	 * @param table table
+	 * @param currentDataType data type of the column in the database (java.sql.Types)
+	 * @param currentColumnSize length of the column in the database
+	 * @return sql or null when the change is not only a length increase
+	 */
+	private String getSQLModifyLength(MTable table, int currentDataType, int currentColumnSize) {
+		if (!isTextLengthChange(currentDataType)) {
+			return null;
+		}
+		int columnDataLength = DisplayType.getDBDataLength(this);
+		if (columnDataLength <= currentColumnSize) {
+			return null;
+		}
+		String dataType = getSQLDataType();
+		//	Only the type, without default or null clause: those are managed by getSQLModify
+		if (DB.isOracle()) {
+			return "ALTER TABLE " + table.getTableName() + " MODIFY " + getColumnName() + " " + dataType;
+		}
+		return "ALTER TABLE " + table.getTableName() + " ALTER COLUMN " + getColumnName() + " TYPE " + dataType;
+	}	//	getSQLModifyLength
+
+	/**
+	 * Verify if the column is text in the database and in the dictionary, so a difference is only of length
+	 * @param currentDataType data type of the column in the database (java.sql.Types)
+	 * @return true when both are text (VARCHAR / NVARCHAR); CHAR, numbers, dates, LOBs and keys are left out
+	 */
+	private boolean isTextLengthChange(int currentDataType) {
+		if (isKey()) {
+			return false;
+		}
+		if (currentDataType != Types.VARCHAR && currentDataType != Types.NVARCHAR) {
+			return false;
+		}
+		String dataType = getSQLDataType();
+		String upperDataType = dataType == null ? "" : dataType.toUpperCase();
+		return upperDataType.startsWith("VARCHAR2(") || upperDataType.startsWith("NVARCHAR2(");
+	}	//	isTextLengthChange
+
+	/**
 	 * 	Get SQL Data Type
 	 *	@return e.g. NVARCHAR2(60)
 	 */
@@ -923,6 +965,8 @@ public class MColumn extends X_AD_Column
 		boolean errorOccured = true;
 		//	The column was synchronized but could not be made mandatory: the flag stays to show it is still pending
 		boolean isNotNullPending = false;
+		//	The data type of the column differs and it was not changed (only length increases are applied): the flag stays
+		boolean isDataTypePending = false;
 
 		String returnMessage = "";
 
@@ -1006,6 +1050,8 @@ public class MColumn extends X_AD_Column
 				tableName = tableName.toLowerCase();
 			}
 			String sql = null;
+			//	Statement that increases the length of the column, applied apart from the others
+			String lengthStatement = null;
 			Boolean oldColumnExists = false;
 			Boolean currentColumnExists = false;
 			Boolean currentNotNull = false;
@@ -1097,6 +1143,18 @@ public class MColumn extends X_AD_Column
 						
 						returnMessage += MSG_DataTypeChanged + " " + currentTypeName + "(" + currentColumnSize + ") -> " 
 											+ getSQLDataType() + "<br>";
+						//	Without metadata of the column in the database (e.g. it is being renamed) there is nothing to compare
+						if (currentDataType != 0) {
+							lengthStatement = getSQLModifyLength(table, currentDataType, currentColumnSize);
+							//	A text column wider in the database than in the dictionary needs no change
+							if (lengthStatement == null && !isTextLengthChange(currentDataType)) {
+								isDataTypePending = true;
+								String message = tableName + "." + getColumnName() + ": data type change not applied, it must be done manually ("
+										+ currentTypeName + "(" + currentColumnSize + ") -> " + getSQLDataType() + ")";
+								log.warning(message);
+								returnMessage += "@Error@ " + message + "<br>";
+							}
+						}
 					}
 					if ((isMandatory() != currentNotNull)) {
 						returnMessage += MSG_ManadatoryValueChanged + " " + currentNotNull + " -> " + isMandatory() + "<br>";
@@ -1126,6 +1184,15 @@ public class MColumn extends X_AD_Column
 				}
 			}			
 			
+			//	The length change goes after the other statements, because they may rename the column
+			if (lengthStatement != null) {
+				if (sql == null) {
+					sql = lengthStatement;
+				} else {
+					sql = sql + DB.SQLSTATEMENT_SEPARATOR + lengthStatement;
+				}
+			}
+
 			String trxName = get_TrxName();
 			
 			if ( sql != null )
@@ -1136,10 +1203,15 @@ public class MColumn extends X_AD_Column
 				{
 					//	The statements that make the column mandatory (SET NOT NULL) are applied apart: they fail when
 					//	the table already has rows without a value, and that must not undo the rest of the synchronization
+					//	The length increase is also applied apart: it fails when a view uses the column, and the rest
+					//	of the synchronization must still be applied
 					List<String> hardStatements = new ArrayList<>();
 					List<String> notNullStatements = new ArrayList<>();
 					for (String statement : sql.split(DB.SQLSTATEMENT_SEPARATOR)) {
 						if (Util.isEmpty(statement, true)) {
+							continue;
+						}
+						if (lengthStatement != null && statement.trim().equals(lengthStatement.trim())) {
 							continue;
 						}
 						if (statement.trim().toUpperCase().matches("(?s).*\\sSET\\s+NOT\\s+NULL$")) {
@@ -1174,6 +1246,29 @@ public class MColumn extends X_AD_Column
 						}
 						if (!errorOccured) {
 							returnMessage += "<br>" + MSG_SQLSuccessfullyApplied;
+							//	Length: a failure is reported (e.g. a view uses the column), the column stays as it is and the sync stays pending
+							if (lengthStatement != null) {
+								final String lengthSql = lengthStatement;
+								try {
+									if (Util.isEmpty(trxName, true)) {
+										Trx.run(localTrxName -> DB.executeUpdateEx(lengthSql, localTrxName));
+									} else {
+										Trx trx = Trx.get(trxName, false);
+										java.sql.Savepoint savepoint = trx.setSavepoint(null);
+										try {
+											DB.executeUpdateEx(lengthSql, trxName);
+										} catch (Exception e) {
+											trx.rollback(savepoint);
+											throw e;
+										}
+									}
+								} catch (Exception e) {
+									isDataTypePending = true;
+									String message = tableName + "." + getColumnName() + ": length not changed: " + e.getLocalizedMessage();
+									log.warning(message);
+									returnMessage += "<br>" + "@Error@ " + message;
+								}
+							}
 							//	Mandatory: a failure is reported, the column stays as it is and the next ones continue
 							for (String notNullStatement : notNullStatements) {
 								try {
@@ -1247,8 +1342,9 @@ public class MColumn extends X_AD_Column
 		}
 
 		//  Success.  Remove the sync flags from this record
-		if (!isOnlyReport && !errorOccured && !isNotNullPending)
+		if (!isOnlyReport && !errorOccured && !isNotNullPending && !isDataTypePending) {
 			markSyncComplete();
+		}
 
 		return returnMessage;
 
