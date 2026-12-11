@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="D" Name="Fix_RMA_Shipment_Line_Validation" ReleaseNo="4.2.1" SeqNo="505250">
+    <Comments>Fix RMA order line shipment line validation to filter M_InOutLine</Comments>
+    <Step SeqNo="10" StepType="AD">
+      <PO AD_Table_ID="108" Action="U" Record_ID="52739" Table="AD_Val_Rule">
+        <Data AD_Column_ID="188" Column="Name" oldValue="M_InOut Shipment/Receipt (RMA Order)">M_InOutLine Shipment/Receipt Line (RMA Order)</Data>
+        <Data AD_Column_ID="189" Column="Description" isOldNull="true">Shipment/receipt lines of the business partner (completed or closed, movement type C- or V+) that still have a quantity pending to return. Used by C_OrderLine.Ref_InOutLine_ID in the RMA order lines.</Data>
+        <Data AD_Column_ID="193" Column="Code" oldValue="M_InOut.C_BPartner_ID = @C_BPartner_ID@ &#10;AND M_InOut.IsSOTrx='@IsSOTrx@' &#10;AND M_InOut.DocStatus IN ('CO', 'CL')&#10;AND EXISTS(SELECT 1 FROM M_InOutLine il &#10;&#9;&#9;&#9;LEFT JOIN C_OrderLine ol ON (ol.Ref_InOutLine_ID = il.M_InOutLine_ID) &#10;&#9;&#9;&#9;WHERE M_InOut.M_InOut_ID = il.M_InOut_ID&#10;&#9;&#9;&#9;GROUP BY il.M_InOut_ID, ol.Ref_InOutLine_ID, ol.C_OrderLine_ID, il.MovementQty &#10;&#9;&#9;&#9;HAVING (il.MovementQty &lt;&gt; SUM(ol.QtyOrdered) AND ol.C_OrderLine_ID IS NOT NULL)&#10;&#9;&#9;&#9;OR ol.C_OrderLine_ID IS NULL)&#10;AND M_InOut.MovementType IN('C-', 'V+')">EXISTS (SELECT 1 FROM M_InOut io
+	WHERE io.M_InOut_ID = M_InOutLine.M_InOut_ID
+	AND io.C_BPartner_ID = @C_BPartner_ID@
+	AND io.IsSOTrx = '@IsSOTrx@'
+	AND io.DocStatus IN ('CO', 'CL')
+	AND io.MovementType IN ('C-', 'V+'))
+AND M_InOutLine.MovementQty &gt; COALESCE((SELECT SUM(ol.QtyOrdered) FROM C_OrderLine ol
+	WHERE ol.Ref_InOutLine_ID = M_InOutLine.M_InOutLine_ID), 0)</Data>
+      </PO>
+    </Step>
+  </Migration>
+</Migrations>
