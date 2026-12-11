@@ -123,7 +123,17 @@
         <Data AD_Column_ID="54253" Column="EntityType">D</Data>
         <Data AD_Column_ID="99034" Column="IsRuleClassGenerated">false</Data>
         <Data AD_Column_ID="84411" Column="UUID">95a11ea4-105d-5b44-8adc-de6b3b0d1596</Data>
-        <Data AD_Column_ID="54257" Column="Script">import org.adempiere.core.domains.models.X_S_ServicePlan
+        <Data AD_Column_ID="54257" Column="Script">// groovy:ServicePlanClose: the script is longer than 2000 characters, it is set by the next SQL step of this migration</Data>
+        <Data AD_Column_ID="54243" Column="Created">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="54244" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="54250" Column="Updated">2026-12-11 15:00:00.000</Data>
+        <Data AD_Column_ID="54251" Column="UpdatedBy">100</Data>
+      </PO>
+    </Step>
+    <Step DBType="Postgres" Parse="N" SeqNo="75" StepType="SQL">
+      <SQLStatement>
+-- 50609 groovy:ServicePlanClose
+UPDATE adempiere.AD_Rule SET Script = $rule$import org.adempiere.core.domains.models.X_S_ServicePlan
 import org.compiere.model.MUser
 import org.compiere.model.Query
 import org.compiere.util.DB
@@ -178,23 +188,23 @@ try {
     }
 
     //  Pending assignments: planned (or empty status), not confirmed and not used by any document
-    String deleteAssignments = "DELETE FROM S_ResourceAssignment ra "
-            + "WHERE (ra.S_ServicePlan_ID = ? "
-            + "OR ra.S_ServiceSchedule_ID IN (SELECT ss.S_ServiceSchedule_ID FROM S_ServiceSchedule ss WHERE ss.S_ServicePlan_ID = ?)) "
-            + "AND COALESCE(ra.AssignmentStatus, 'PL') = 'PL' "
-            + "AND ra.IsConfirmed = 'N' "
-            + "AND NOT EXISTS (SELECT 1 FROM HR_AttendanceRecord r WHERE r.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
-            + "AND NOT EXISTS (SELECT 1 FROM HR_AttendanceBatch b WHERE b.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
-            + "AND NOT EXISTS (SELECT 1 FROM S_TimeExpenseLine tel WHERE tel.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
-            + "AND NOT EXISTS (SELECT 1 FROM C_OrderLine ol WHERE ol.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
-            + "AND NOT EXISTS (SELECT 1 FROM C_InvoiceLine il WHERE il.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
-            + "AND NOT EXISTS (SELECT 1 FROM C_ProjectLine pl WHERE pl.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) "
-            + "AND NOT EXISTS (SELECT 1 FROM S_ContractLine cl WHERE cl.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID)"
-    String deactivateSchedules = "UPDATE S_ServiceSchedule SET IsActive = 'N', Updated = now(), UpdatedBy = ? "
-            + "WHERE S_ServicePlan_ID = ? AND IsActive = 'Y'"
-    String keptAssignments = "SELECT COUNT(*) FROM S_ResourceAssignment ra "
-            + "WHERE ra.S_ServicePlan_ID = ? "
-            + "OR ra.S_ServiceSchedule_ID IN (SELECT ss.S_ServiceSchedule_ID FROM S_ServiceSchedule ss WHERE ss.S_ServicePlan_ID = ?)"
+    String deleteAssignments = "DELETE FROM S_ResourceAssignment ra " +
+            "WHERE (ra.S_ServicePlan_ID = ? " +
+            "OR ra.S_ServiceSchedule_ID IN (SELECT ss.S_ServiceSchedule_ID FROM S_ServiceSchedule ss WHERE ss.S_ServicePlan_ID = ?)) " +
+            "AND COALESCE(ra.AssignmentStatus, 'PL') = 'PL' " +
+            "AND ra.IsConfirmed = 'N' " +
+            "AND NOT EXISTS (SELECT 1 FROM HR_AttendanceRecord r WHERE r.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) " +
+            "AND NOT EXISTS (SELECT 1 FROM HR_AttendanceBatch b WHERE b.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) " +
+            "AND NOT EXISTS (SELECT 1 FROM S_TimeExpenseLine tel WHERE tel.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) " +
+            "AND NOT EXISTS (SELECT 1 FROM C_OrderLine ol WHERE ol.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) " +
+            "AND NOT EXISTS (SELECT 1 FROM C_InvoiceLine il WHERE il.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) " +
+            "AND NOT EXISTS (SELECT 1 FROM C_ProjectLine pl WHERE pl.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID) " +
+            "AND NOT EXISTS (SELECT 1 FROM S_ContractLine cl WHERE cl.S_ResourceAssignment_ID = ra.S_ResourceAssignment_ID)"
+    String deactivateSchedules = "UPDATE S_ServiceSchedule SET IsActive = 'N', Updated = now(), UpdatedBy = ? " +
+            "WHERE S_ServicePlan_ID = ? AND IsActive = 'Y'"
+    String keptAssignments = "SELECT COUNT(*) FROM S_ResourceAssignment ra " +
+            "WHERE ra.S_ServicePlan_ID = ? " +
+            "OR ra.S_ServiceSchedule_ID IN (SELECT ss.S_ServiceSchedule_ID FROM S_ServiceSchedule ss WHERE ss.S_ServicePlan_ID = ?)"
 
     //  Closing note for the plan description: "Closed on &lt;date&gt; by &lt;user&gt;"
     Timestamp now = new Timestamp(System.currentTimeMillis())
@@ -224,12 +234,10 @@ try {
             [servicePlans.size(), deactivatedSchedules, deletedAssignments, keptAssignmentsCount] as Object[])
 } catch (Exception e) {
     return "@Error@ " + (e.getLocalizedMessage() ?: e.toString())
-}</Data>
-        <Data AD_Column_ID="54243" Column="Created">2026-12-11 15:00:00.000</Data>
-        <Data AD_Column_ID="54244" Column="CreatedBy">100</Data>
-        <Data AD_Column_ID="54250" Column="Updated">2026-12-11 15:00:00.000</Data>
-        <Data AD_Column_ID="54251" Column="UpdatedBy">100</Data>
-      </PO>
+}$rule$, Updated = now()
+ WHERE AD_Rule_ID = 50609 AND md5(coalesce(Script, '')) &lt;&gt; '2fa7c0797cef82cafb3757eaea276f15';
+      </SQLStatement>
+      <RollbackStatement>SELECT 1;</RollbackStatement>
     </Step>
     <Step SeqNo="80" StepType="AD">
       <PO AD_Table_ID="284" Action="I" Record_ID="200214" Table="AD_Process">
