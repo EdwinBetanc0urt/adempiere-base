@@ -21,6 +21,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.logging.Level;
 
 import org.adempiere.core.domains.models.X_I_ElementValue;
@@ -29,7 +31,10 @@ import org.compiere.model.MAcctSchema;
 import org.compiere.model.MAcctSchemaElement;
 import org.compiere.model.MCharge;
 import org.compiere.model.MChargeAcct;
+import org.compiere.model.MColumn;
 import org.compiere.model.MElementValue;
+import org.compiere.model.MTree;
+import org.compiere.util.CacheMgt;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
 import org.compiere.util.Util;
@@ -401,8 +406,49 @@ public class ImportAccount extends SvrProcess
 			updateStmt = DB.prepareStatement(updateSQL, ResultSet.TYPE_FORWARD_ONLY,ResultSet.CONCUR_UPDATABLE, get_TrxName());
 			//end	
 			//
+			//	Parent column of each tree (0 = the tree has no parent column)
+			Map<Integer, String> treeParentColumns = new HashMap<>();
 			while (rs.next())
 			{
+				int treeId = rs.getInt(3);
+				String parentColumnName = treeParentColumns.computeIfAbsent(treeId, id -> {
+					MTree tree = MTree.get(getCtx(), id, get_TrxName());
+					if (tree == null || tree.getParent_Column_ID() <= 0) {
+						return "";
+					}
+					return MColumn.get(getCtx(), tree.getParent_Column_ID()).getColumnName();
+				});
+				//	A tree with parent column (and maybe a sort column) builds its nodes from the account: the parent
+				//	is set on the account and the model updates the node and the order of its siblings. Before, the
+				//	node was updated directly with the I_ElementValue_ID as SeqNo, which overwrote the order of the
+				//	sort column (e.g. by Value) and put the imported accounts at the end of their branch
+				if (!Util.isEmpty(parentColumnName, true))
+				{
+					try
+					{
+						MElementValue account = new MElementValue(getCtx(), rs.getInt(4), get_TrxName());
+						no = 0;
+						if (account.get_ID() > 0)
+						{
+							if (account.get_ValueAsInt(parentColumnName) != rs.getInt(1))
+							{
+								account.set_ValueOfColumn(parentColumnName, rs.getInt(1));
+								account.saveEx();
+							}
+							no = 1;
+						}
+						noParentUpdate += no;
+					}
+					catch (Exception ex)
+					{
+						log.log(Level.SEVERE, "(ParentUpdate) " + rs.getString(5), ex);
+						no = 0;
+					}
+					if (no == 0)
+						log.info("Parent not found for " + rs.getString(5));
+					continue;
+				}
+				//	Tree without parent column: as before, the parent and the order of the import file
 				updateStmt.setInt(1, rs.getInt(1));		//	Parent
 				updateStmt.setInt(2, rs.getInt(2));		//	SeqNo (assume sequenec in import is the same)
 				updateStmt.setInt(3, rs.getInt(3));		//	Tree
@@ -431,6 +477,8 @@ public class ImportAccount extends SvrProcess
 			updateStmt = null;
 		}
 		addLog (0, null, new BigDecimal (noParentUpdate), "@ParentElementValue_ID@: @Updated@");
+		//	The nodes changed: the cached trees are read again
+		CacheMgt.get().reset(MTree.Table_Name);
 
 		commitEx();
 		
