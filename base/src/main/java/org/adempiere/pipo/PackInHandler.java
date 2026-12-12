@@ -152,7 +152,9 @@ public class PackInHandler extends DefaultHandler {
 		if (trxName == null)
 			trxName = Trx.createTrxName("PackIn");
 		
-		clientId = Env.getContextAsInt(context, "AD_Client_ID");
+		//	The client set by the package, otherwise the one of the session (before: always 0, see getPackInClientId)
+		clientId = AbstractElementHandler.getPackInClientId(context);
+		//clientId = Env.getContextAsInt(context, "AD_Client_ID");
 		
 		Start_Doc=1;
 	}

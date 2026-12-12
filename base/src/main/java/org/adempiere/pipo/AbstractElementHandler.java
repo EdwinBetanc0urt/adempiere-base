@@ -362,7 +362,24 @@ public abstract class AbstractElementHandler implements ElementHandler {
      * @return int
      */
     protected int getClientId(Properties ctx) {
-    	return Env.getContextAsInt(ctx, "AD_Client_ID");
+    	return getPackInClientId(ctx);
+    	//return Env.getContextAsInt(ctx, "AD_Client_ID");
+    }
+
+    /**
+     * Client of the pack-in: the one set by the package ("AD_Client_ID", e.g. the clientname of a data package),
+     * otherwise the client of the session ("#AD_Client_ID").
+     * Before, only "AD_Client_ID" was read: the session does not set it, so the client was always 0 and the lookups
+     * by UUID were filtered by AD_Client_ID=0. A client level record of a pack-in imported from a client was not
+     * found: it was imported again (duplicated) and the references to it were left empty.
+     * @param ctx context
+     * @return client
+     */
+    public static int getPackInClientId(Properties ctx) {
+    	if (ctx.containsKey("AD_Client_ID")) {
+    		return Env.getContextAsInt(ctx, "AD_Client_ID");
+    	}
+    	return Env.getAD_Client_ID(ctx);
     }
     
     /**
