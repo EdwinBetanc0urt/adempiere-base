@@ -3355,9 +3355,14 @@ public abstract class PO
 		//	Verify if Table Exist
 		MTable table = MTable.get(getCtx(), tableName);
 		if(table == null) {
-			log.warning("Table [" + tableName + "] Not found");
+			//log.warning("Table [" + tableName + "] Not found");
+			warnMissingTranslationTable(tableName, tColumns);
 			return false;
 		}
+		//	Only the columns that the translation table has
+		tColumns = getTranslationTableColumns(table, tColumns);
+		if (tColumns.size() == 0)
+			return false;
 		//	Save by Language
 		int no = 0;
 		for(MLanguage language : langs) {
@@ -3411,7 +3416,14 @@ public abstract class PO
 		//	Verify if Table Exist
 		MTable table = MTable.get(getCtx(), tableName);
 		if(table == null) {
-			log.warning("Table [" + tableName + "] Not found");
+			//log.warning("Table [" + tableName + "] Not found");
+			List<String> translatedColumns = new ArrayList<String>();
+			for (int i = 0; i < p_info.getColumnCount(); i++) {
+				if (p_info.isColumnTranslated(i)) {
+					translatedColumns.add(p_info.getColumnName(i));
+				}
+			}
+			warnMissingTranslationTable(tableName, translatedColumns);
 			return false;
 		}
 		//
@@ -3433,6 +3445,10 @@ public abstract class PO
 				for (int i = 0; i < p_info.getColumnCount(); i++) {
 					if (p_info.isColumnTranslated(i)) {
 						String columnName = p_info.getColumnName(i);
+						//	A column marked as translated that the translation table does not have is skipped (logged once)
+						if (getTranslationTableColumns(table, Collections.singletonList(columnName)).isEmpty()) {
+							continue;
+						}
 						Object value = get_Value(columnName);
 						trl.set_Value(columnName, value);
 					}
@@ -3465,6 +3481,18 @@ public abstract class PO
 		//
 		String tableName = p_info.getTableName() + "_Trl";
 		String keyColumn = m_KeyColumns[0];
+		//	Without translation table there is nothing to delete: before, the Query failed with "Table Name Not Found"
+		//	and the record could not be deleted
+		if (MTable.get(getCtx(), tableName) == null) {
+			List<String> translatedColumns = new ArrayList<String>();
+			for (int i = 0; i < p_info.getColumnCount(); i++) {
+				if (p_info.isColumnTranslated(i)) {
+					translatedColumns.add(p_info.getColumnName(i));
+				}
+			}
+			warnMissingTranslationTable(tableName, translatedColumns);
+			return true;
+		}
 		List<PO> trlList = new Query(getCtx(), tableName,
 				keyColumn + " = ?", get_TrxName())
 			.setParameters(get_ID())
@@ -3482,6 +3510,46 @@ public abstract class PO
 		log.fine("#" + no);
 		return no >= 0;
 	}	//	deleteTranslations
+
+	/**	Translation problems already logged (one warning per table or column)	*/
+	private static final Set<String> s_translationWarnings = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
+	 * Log, once per table, that a table has columns marked as translated (AD_Column.IsTranslated) but its translation
+	 * table does not exist in the dictionary. The record is saved or deleted without translations.
+	 * Fix: create the translation table, or unmark the columns as translated.
+	 * @param translationTableName translation table name
+	 * @param translatedColumns columns marked as translated
+	 */
+	private void warnMissingTranslationTable(String translationTableName, List<String> translatedColumns) {
+		if (s_translationWarnings.add(translationTableName)) {
+			log.warning("Translation table " + translationTableName + " not found in the dictionary, but "
+				+ p_info.getTableName() + " has columns marked as translated (IsTranslated=Y): " + translatedColumns
+				+ ". The translations are not saved or deleted: create " + translationTableName
+				+ " or unmark those columns as translated");
+		}
+	}	//	warnMissingTranslationTable
+
+	/**
+	 * Get the translated columns that the translation table has. A column marked as translated that the translation
+	 * table does not have is logged once and left out (before, its value was not saved, without warning).
+	 * @param translationTable translation table
+	 * @param translatedColumns columns marked as translated
+	 * @return columns of the translation table
+	 */
+	private ArrayList<String> getTranslationTableColumns(MTable translationTable, List<String> translatedColumns) {
+		ArrayList<String> columns = new ArrayList<String>();
+		for (String columnName : translatedColumns) {
+			if (translationTable.getColumn(columnName) != null) {
+				columns.add(columnName);
+			} else if (s_translationWarnings.add(translationTable.getTableName() + "." + columnName)) {
+				log.warning("Column " + columnName + " of " + p_info.getTableName() + " is marked as translated (IsTranslated=Y) but "
+					+ translationTable.getTableName() + " does not have it: its translation is not saved. Add the column to "
+					+ translationTable.getTableName() + " or unmark it as translated");
+			}
+		}
+		return columns;
+	}	//	getTranslationTableColumns
 
 	/**
 	 * 	Insert Accounting Records
