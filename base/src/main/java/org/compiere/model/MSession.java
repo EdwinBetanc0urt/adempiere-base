@@ -31,10 +31,12 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
+import java.text.SimpleDateFormat;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 
@@ -427,6 +429,29 @@ public class MSession extends X_AD_Session
 
 	private void createMigration(Properties ctx) {
 		
+		//	The name gets the user and the time: with the same DICTIONARY_ID_COMMENTS, two sessions or databases created
+		//	migrations with the same Name, SeqNo and EntityType (the key of the importer, that skips the second one as
+		//	already registered) and the same exported file name.
+		//	The SeqNo is taken and the migration saved in the same transaction, to narrow the time in which two sessions
+		//	get the same max(SeqNo)+10; with a different name they are still different migrations and files.
+		//	No row is locked for it: the session can be saving a record (e.g. AD_System) whose row is locked by its own
+		//	transaction, and waiting for it from this transaction would hang.
+		AtomicInteger migrationId = new AtomicInteger();
+		Trx.run(trxName -> {
+			MMigration migration = new MMigration(ctx, 0, trxName);
+			migration.setName(getMigrationName(ctx));
+			boolean dict = Ini.isPropertyBool(Ini.P_ADEMPIERESYS);
+			migration.setEntityType( dict ? "D" : "U");
+			int seqNo = DB.getSQLValueEx(trxName, "SELECT COALESCE(MAX(SeqNo), 0) + 10 FROM AD_Migration");
+			migration.setSeqNo(seqNo);
+			migration.setStatusCode(MMigration.STATUSCODE_Applied);
+			migration.setApply(MMigration.APPLY_Rollback);
+			migration.saveEx();
+			migrationId.set(migration.getAD_Migration_ID());
+		});
+		//	Loaded without transaction: the steps of the session are saved on their own
+		m_migration = new MMigration(ctx, migrationId.get(), null);
+		/*
 		m_migration = new MMigration(ctx, 0, null);
 		m_migration.setName(MSysConfig.getValue("DICTIONARY_ID_COMMENTS"));
 		boolean dict = Ini.isPropertyBool(Ini.P_ADEMPIERESYS);
@@ -437,6 +462,31 @@ public class MSession extends X_AD_Session
 		m_migration.setStatusCode(MMigration.STATUSCODE_Applied);
 		m_migration.setApply(MMigration.APPLY_Rollback);
 		m_migration.saveEx();
+		*/
+	}
+
+	/**
+	 * Name of a migration created by the session: DICTIONARY_ID_COMMENTS (or "Migration" when it is not set),
+	 * followed by the user and the time, so two sessions or databases do not create the same migration key
+	 * @param ctx context
+	 * @return name, at most the length of AD_Migration.Name (255)
+	 */
+	private String getMigrationName(Properties ctx) {
+		String prefix = MSysConfig.getValue("DICTIONARY_ID_COMMENTS");
+		if (prefix == null || prefix.trim().isEmpty()) {
+			prefix = "Migration";
+		}
+		String userName = Env.getContext(ctx, "#AD_User_Name");
+		String suffix = " ("
+				+ (userName == null || userName.trim().isEmpty() ? String.valueOf(Env.getAD_User_ID(ctx)) : userName.trim())
+				+ " " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date())
+				+ ")";
+		int maxLength = 255;
+		prefix = prefix.trim();
+		if (prefix.length() + suffix.length() > maxLength) {
+			prefix = prefix.substring(0, Math.max(0, maxLength - suffix.length()));
+		}
+		return prefix + suffix;
 	}
 
 }	//	MSession
