@@ -64,8 +64,13 @@ public class ImportDelete extends SvrProcess
 		if (table.get_ID() == 0)
 			throw new IllegalArgumentException ("No AD_Table_ID=" + p_AD_Table_ID);
 		String tableName = table.getTableName();
-		if (!tableName.startsWith("I"))
+		//	Only import tables (I_*), the same as the validation rule of the parameter (AD_Table Import Tables).
+		//	"I" alone also accepted IMP_Processor, IMP_ProcessorParameter, IMP_ProcessorLog and IMP_Processor_Type,
+		//	and all their records of the client were deleted when the process was called without the window
+		//if (!tableName.startsWith("I"))
+		if (!tableName.toUpperCase().startsWith("I_")) {
 			throw new IllegalArgumentException ("Not an import table = " + tableName);
+		}
 		
 		//	Delete
 		String sql = "DELETE FROM " + tableName + " WHERE AD_Client_ID=" + getAD_Client_ID();
