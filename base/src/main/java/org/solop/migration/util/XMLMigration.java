@@ -24,7 +24,10 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.util.List;
@@ -84,11 +87,22 @@ public class XMLMigration implements IMigrationManagement {
 			trans.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "no");
 			trans.setOutputProperty(OutputKeys.INDENT, "yes");
 			trans.setOutputProperty(OutputKeys.STANDALONE, "yes");
+			//	Written as UTF-8 bytes, the encoding that the XML declares. FileWriter used the charset of the
+			//	platform (e.g. windows-1252): the file declared UTF-8 but accents and symbols were written in
+			//	another charset, and the import failed or loaded wrong texts
+			trans.setOutputProperty(OutputKeys.ENCODING, StandardCharsets.UTF_8.name());
+			/*
 			FileWriter fw = new FileWriter(fileName);
 			StreamResult result = new StreamResult(fw);
 			DOMSource source = new DOMSource(document);
 			trans.transform(source, result);
 			fw.close();
+			*/
+			try (OutputStream outputStream = new FileOutputStream(fileName)) {
+				StreamResult result = new StreamResult(outputStream);
+				DOMSource source = new DOMSource(document);
+				trans.transform(source, result);
+			}
 		} catch (Exception e) {
 			log.severe(e.getLocalizedMessage());
 			throw new AdempiereException(e);

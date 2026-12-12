@@ -90,6 +90,13 @@ public class MigrationToXML extends MigrationToXMLAbstract {
 		if (getRecord_ID() <= 0) {
 			return "@NoMigrationFound@";  // No migration found
 		}
+		//	Without ReleaseNo the importer and the migrator can not tell to which release the migration belongs:
+		//	it is exported anyway, with a warning to set it before publishing the file
+		MMigration migration = new MMigration(getCtx(), getRecord_ID(), get_TrxName());
+		if (migration.getReleaseNo() == null || migration.getReleaseNo().trim().isEmpty()) {
+			addLog("@Warning@ @ReleaseNo@ @IsMandatory@: " + migration.getName());
+			log.warning("Migration exported without ReleaseNo: " + migration.getName() + " (" + migration.getSeqNo() + ")");
+		}
 		// "Exported migration to: " + fileName
 		return "@ExportedMigrationXMLTo@: " + exportMigration();
 	}
