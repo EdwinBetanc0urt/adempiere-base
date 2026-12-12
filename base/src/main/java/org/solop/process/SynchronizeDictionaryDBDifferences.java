@@ -25,6 +25,7 @@ import org.compiere.util.DB;
 import org.compiere.util.Trx;
 import org.eevolution.services.dsl.ProcessBuilder;
 
+import java.sql.Savepoint;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Generated Process for (Synchronize Dictionary DataBase Differences)
@@ -53,19 +54,49 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 	}
 
 	/**
-	 * Report a failure in the process log and in the terminal, and clean the transaction so the next one can continue
-	 * @param name table or column
-	 * @param message reason
+	 * Savepoint taken before synchronizing a table or column, so a failure only undoes that element
+	 * @return savepoint, or null when there is no transaction or it can not be taken
 	 */
-	private void reportFailure(String name, String message) {
-		String text = name + ": " + message;
-		log.warning(text);
-		addLog("@Error@ " + text);
+	private Savepoint setElementSavepoint() {
 		try {
 			Trx trx = Trx.get(get_TrxName(), false);
 			if (trx != null) {
-				trx.rollback();
+				return trx.setSavepoint(null);
 			}
+		} catch (Exception e) {
+			log.fine("Savepoint not taken: " + e.getLocalizedMessage());
+		}
+		return null;
+	}
+
+	/**
+	 * Report a failure in the process log and in the terminal, and clean the transaction so the next one can continue.
+	 * Only the work of the failed element is undone (rollback to its savepoint). Before, the whole transaction of the
+	 * process was rolled back: the RequiresSync marks of the start and the flags of the elements already synchronized
+	 * were lost, and the result set being read could be closed. When the savepoint no longer exists (the sync of the
+	 * element committed the transaction) the whole transaction is rolled back, as before.
+	 * @param name table or column
+	 * @param message reason
+	 * @param savepoint savepoint taken before the element, or null
+	 */
+	private void reportFailure(String name, String message, Savepoint savepoint) {
+		String text = name + ": " + message;
+		log.warning(text);
+		addLog("@Error@ " + text);
+		Trx trx = Trx.get(get_TrxName(), false);
+		if (trx == null) {
+			return;
+		}
+		if (savepoint != null) {
+			try {
+				trx.rollback(savepoint);
+				return;
+			} catch (Exception e) {
+				log.fine("Rollback to savepoint failed, the whole transaction is rolled back: " + e.getLocalizedMessage());
+			}
+		}
+		try {
+			trx.rollback();
 		} catch (Exception ignored) {
 			//	Nothing else to do
 		}
@@ -95,6 +126,7 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 			while (resultSet.next()){
 				//	An error in one table does not stop the next ones
 				String tableName = resultSet.getString(2);
+				Savepoint savepoint = setElementSavepoint();
 				try {
 					String whereClause = "AD_Table_ID = ?";
 					int columnId = new Query(getCtx(), MColumn.Table_Name, whereClause, get_TrxName())
@@ -109,14 +141,14 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 						.execute(get_TrxName());
 					if (processInfo.isError()) {
 						totalTableErrorCount.getAndIncrement();
-						reportFailure(tableName, processInfo.getSummary());
+						reportFailure(tableName, processInfo.getSummary(), savepoint);
 					} else {
 						synchronizedTables.getAndIncrement();
 						addLog(tableName + ": " + processInfo.getSummary());
 					}
 				} catch (Exception e) {
 					totalTableErrorCount.getAndIncrement();
-					reportFailure(tableName, e.getLocalizedMessage());
+					reportFailure(tableName, e.getLocalizedMessage(), savepoint);
 				}
 			}
 		}).onFailure( throwable -> addLog(throwable.getLocalizedMessage()));
@@ -140,6 +172,7 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 					addLog(columnName + " [" + inconsistencyType + "]: difference not synchronized (only missing)");
 					continue;
 				}
+				Savepoint savepoint = setElementSavepoint();
 				try{
 					ProcessInfo processInfo = ProcessBuilder.create(getCtx())
 							.process(org.compiere.process.ColumnSync.class)
@@ -149,7 +182,7 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 							.execute(get_TrxName());
 					if (processInfo.isError()) {
 						totalColumnErrorCount.getAndIncrement();
-						reportFailure(columnName, processInfo.getSummary());
+						reportFailure(columnName, processInfo.getSummary(), savepoint);
 					} else {
 						totalDifferentColumnCount.getAndIncrement();
 						addLog(columnName + ": " + processInfo.getSummary());
@@ -157,7 +190,7 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 				} catch (Exception e) {
 					//	A failed column is reported in the log and the next one continues
 					totalColumnErrorCount.getAndIncrement();
-					reportFailure(columnName, e.getLocalizedMessage());
+					reportFailure(columnName, e.getLocalizedMessage(), savepoint);
 				}
 
 			}
