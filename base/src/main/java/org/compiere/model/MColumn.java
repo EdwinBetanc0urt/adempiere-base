@@ -844,6 +844,51 @@ public class MColumn extends X_AD_Column
 	}	//	getConstraint
 	
 	/**
+	 * Execute the synchronization statements (DDL) of a table or column in the transaction of the caller.
+	 * <p>
+	 * PostgreSQL: the statements run within a savepoint and throw their error. When one fails, only the statements
+	 * are undone (rollback to the savepoint) and the error is returned, without commit: the transaction of the caller
+	 * keeps its previous work and stays usable. Before, the error was only logged and the transaction was committed:
+	 * a failed statement leaves a PostgreSQL transaction aborted, and its commit is a rollback that silently undid all
+	 * the previous work of the caller.
+	 * When they succeed the transaction is committed, as before.
+	 * <p>
+	 * Other databases (the DDL commits by itself and ends the savepoints) or a transaction that is not found: as before.
+	 * @param sql statements separated by {@link DB#SQLSTATEMENT_SEPARATOR}
+	 * @param trxName transaction of the caller
+	 * @return error, or null when every statement was applied
+	 */
+	static Exception executeSyncStatements(String sql, String trxName) {
+		Trx trx = Util.isEmpty(trxName, true) ? null : Trx.get(trxName, false);
+		if (trx == null || !DB.isPostgreSQL()) {
+			CLogger.resetLast();
+			DB.executeUpdateMultiple(sql, false, trxName);
+			try {
+				DB.commit(true, trxName);
+			} catch (Exception e) {
+				return e;
+			}
+			return CLogger.retrieveException();
+		}
+		java.sql.Savepoint savepoint = null;
+		try {
+			savepoint = trx.setSavepoint(null);
+			DB.executeUpdateMultipleEx(sql, trxName);
+			DB.commit(true, trxName);
+			return null;
+		} catch (Exception e) {
+			if (savepoint != null) {
+				try {
+					trx.rollback(savepoint);
+				} catch (Exception rollbackError) {
+					s_log.log(Level.SEVERE, "Rollback to savepoint failed: " + rollbackError.getLocalizedMessage(), rollbackError);
+				}
+			}
+			return e;
+		}
+	}	//	executeSyncStatements
+
+	/**
 	 * 	String Representation
 	 *	@return info
 	 */
@@ -1159,10 +1204,14 @@ public class MColumn extends X_AD_Column
 							Trx.run(localTrxName -> DB.executeUpdateMultipleEx(hardSql, localTrxName));
 							errorOccured = false;
 						} else {
+							//	In the transaction of the caller: a failed statement only undoes the synchronization
+							Exception error = executeSyncStatements(hardSql, trxName);
+							/*
 							CLogger.resetLast();
 							DB.executeUpdateMultiple(hardSql, false, trxName);
 							DB.commit(true, trxName);
 							Exception error = CLogger.retrieveException();
+							*/
 							if (error == null)
 							{
 								errorOccured = false;

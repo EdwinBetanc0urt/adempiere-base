@@ -1503,9 +1503,20 @@ public class MTable extends X_AD_Table
 			{
 				try {
 					log.info("Syncing table " + this.getTableName() + ": " + sql);
+					Exception error;
+					if (Util.isEmpty(trxName, true)) {
+						DB.executeUpdateMultiple(sql, false, trxName);
+						error = CLogger.retrieveException();
+					} else {
+						//	In the transaction of the caller: a failed statement only undoes the synchronization
+						//	(before, the commit of the aborted transaction silently undid the previous work of the caller)
+						error = MColumn.executeSyncStatements(sql, trxName);
+					}
+					/*
 					DB.executeUpdateMultiple(sql, false, trxName);
 					DB.commit(true, trxName);
 					Exception error = CLogger.retrieveException();
+					*/
 					if (error == null)
 					{
 						returnMessage += "<br>" + MColumn.MSG_SQLSuccessfullyApplied;
