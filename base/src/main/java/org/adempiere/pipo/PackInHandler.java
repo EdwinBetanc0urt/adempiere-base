@@ -182,6 +182,9 @@ public class PackInHandler extends DefaultHandler {
 		// adempiereAD.	
 		if (elementValue.equals("adempiereAD")) {		
 			log.info("adempiereAD updateMode="+updateMode);
+			//	A new package starts without deferred generic elements of a previous one
+			context.remove(GenericPOHandler.DEFERRED_UUIDS_CONTEXT);
+			context.remove(GenericPOHandler.FORCE_DEFERRED_CONTEXT);
 			//Start package log
 			AttributesImpl attsOut = new AttributesImpl();
 			logDocument.startElement("","","adempiereDocument",attsOut);
@@ -647,7 +650,10 @@ public class PackInHandler extends DefaultHandler {
     
     private void processDeferElements() throws SAXException {
     	if (defer.isEmpty()) return;
-    	
+    	//	When a pass makes no progress, one last pass in which the generic elements are not deferred again: a
+    	//	reference that is still missing is left empty (as before) instead of failing the whole package
+    	boolean isForced = false;
+    	try {
     	do {
     		int startSize = defer.size();
     		List<DeferEntry> tmp = new ArrayList<DeferEntry>(defer);
@@ -668,6 +674,12 @@ public class PackInHandler extends DefaultHandler {
 						+ d.element.attributes.getValue(0));
     			}
     			ElementHandler handler = PackinCustomHandler.getInstance().getHandler(d.element.getElementValue());
+    			//	Same as startElement: a generic element has no registered handler. Without it, a deferred generic
+    			//	element was never imported again
+    			if (handler == null
+    					&& d.element.getElementValue().startsWith(GenericPOHandler.TAG_Name)) {
+    				handler = new GenericPOHandler();
+    			}
     			if (handler != null) {
     				if (d.startElement)
     					handler.startElement(context, d.element);
@@ -687,8 +699,19 @@ public class PackInHandler extends DefaultHandler {
     			}
     		}
     		int endSize = defer.size();
-    		if (startSize == endSize) break;
+    		if (startSize == endSize) {
+    			if (!isForced) {
+    				isForced = true;
+    				context.put(GenericPOHandler.FORCE_DEFERRED_CONTEXT, Boolean.TRUE);
+    				continue;
+    			}
+    			break;
+    		}
     	} while (defer.size() > 0);
+    	} finally {
+    		context.remove(GenericPOHandler.DEFERRED_UUIDS_CONTEXT);
+    		context.remove(GenericPOHandler.FORCE_DEFERRED_CONTEXT);
+    	}
     	
     	if (defer.size() > 0) {
     		int count = 0;

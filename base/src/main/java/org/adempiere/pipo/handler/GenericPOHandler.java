@@ -17,7 +17,9 @@ package org.adempiere.pipo.handler;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Properties;
+import java.util.Set;
 
 import javax.xml.transform.sax.TransformerHandler;
 
@@ -75,7 +77,11 @@ public class GenericPOHandler extends AbstractElementHandler {
 	public static final String IGNORE_WHEN_SAVE_ERROR = "Ignore_When_Save_Error";
 	public static final String IGNORE_WHEN_MISSING_MANDATORY_REFERENCE = "Ignore_When_Missing_Mandatory_Reference";
 	/**	before save class name	*/
-	public static final String IMPORT_HANDLER_CLASS_NAME = "ImportClassNameHandler";	
+	public static final String IMPORT_HANDLER_CLASS_NAME = "ImportClassNameHandler";
+	/**	Context key of the UUIDs of the deferred generic elements of the package being imported	*/
+	public static final String DEFERRED_UUIDS_CONTEXT = "PackInDeferredUUIDs";
+	/**	Context key: when TRUE the generic elements are not deferred again (last pass of the package)	*/
+	public static final String FORCE_DEFERRED_CONTEXT = "PackInForceDeferred";	
 	/**
 	 * Add String value to set for export
 	 * @param key
@@ -191,6 +197,24 @@ public class GenericPOHandler extends AbstractElementHandler {
 				return;
 			}
 		}
+		//	A reference to a record that is later in the package (not imported yet) is a forward reference: the element
+		//	is deferred and imported again at the end of the package, when that record exists (before, the reference
+		//	was left empty). Checked before the backup, so a deferred element is backed up once.
+		//	On the first pass any missing reference defers the element; on the next passes only a reference to another
+		//	element that is also deferred (a chain, e.g. field -> tab -> window). When a pass makes no progress, the
+		//	package handler forces a last pass in which nothing is deferred: what is still missing is left empty, as before
+		Set<String> deferredUuids = getDeferredUuids(ctx);
+		if(!Boolean.TRUE.equals(ctx.get(FORCE_DEFERRED_CONTEXT))) {
+			String unresolvedReference = getUnresolvedReference(ctx, poInfo, atts, tableName, uuid, element.pass == 1 ? null : deferredUuids);
+			if(unresolvedReference != null) {
+				element.defer = true;
+				element.unresolved = unresolvedReference;
+				deferredUuids.add(uuid);
+				log.info("Deferred " + tableName + " " + uuid + " (pass " + element.pass + "): " + unresolvedReference + " is not imported yet");
+				return;
+			}
+		}
+		deferredUuids.remove(uuid);
 		//	
 		int backupId;
 		String objectStatus;
@@ -243,6 +267,10 @@ public class GenericPOHandler extends AbstractElementHandler {
 								&& getBooleanValue(atts, IGNORE_WHEN_MISSING_MANDATORY_REFERENCE)) {
 							element.skip = true;
 							return;
+						} else if(element.pass > 1) {
+							//	Still missing after the rest of the package was imported
+							log.warning("Reference not found, left empty: " + tableName + "." + columnName + " -> " + parentTableName + " " + parentUuid
+									+ " (" + tableName + " " + uuid + ")");
 						}
 						continue;
 					}
@@ -718,6 +746,61 @@ public class GenericPOHandler extends AbstractElementHandler {
 	 * @param displayType
 	 * @return
 	 */
+	/**
+	 * Get the first reference of the element to a record that does not exist yet (e.g. it is later in the package)
+	 * @param ctx context
+	 * @param poInfo info of the table of the element
+	 * @param atts attributes of the element
+	 * @param tableName table of the element
+	 * @param uuid UUID of the element
+	 * @param pendingUuids when not null, only a missing reference to one of these UUIDs (elements still deferred) counts
+	 * @return description of the reference (column, table and UUID), or null when every reference exists
+	 */
+	private String getUnresolvedReference(Properties ctx, POInfo poInfo, Attributes atts, String tableName, String uuid, Set<String> pendingUuids) {
+		for(int index = 0; index < poInfo.getColumnCount(); index++) {
+			if(poInfo.isVirtualColumn(index)
+					|| !isLookup(poInfo.getColumnDisplayType(index))) {
+				continue;
+			}
+			String columnName = poInfo.getColumnName(index);
+			String parentUuid = atts.getValue(AttributeFiller.getUUIDAttribute(columnName));
+			if(Util.isEmpty(parentUuid)) {
+				continue;
+			}
+			String parentTableName = getParentTableName(ctx, poInfo.getAD_Column_ID(columnName), poInfo.getColumnDisplayType(index));
+			if(Util.isEmpty(parentTableName)) {
+				continue;
+			}
+			//	A reference to the record itself is not a forward reference
+			if(parentTableName.equalsIgnoreCase(tableName) && parentUuid.equals(uuid)) {
+				continue;
+			}
+			if(pendingUuids != null && !pendingUuids.contains(parentUuid)) {
+				continue;
+			}
+			if(getParentId(ctx, parentTableName, parentUuid) <= 0) {
+				return columnName + " -> " + parentTableName + " " + parentUuid;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * UUIDs of the generic elements of the package that are deferred and not imported yet (kept in the context)
+	 * @param ctx context
+	 * @return set, created when it does not exist
+	 */
+	@SuppressWarnings("unchecked")
+	private Set<String> getDeferredUuids(Properties ctx) {
+		Object deferredUuids = ctx.get(DEFERRED_UUIDS_CONTEXT);
+		if(deferredUuids instanceof Set) {
+			return (Set<String>) deferredUuids;
+		}
+		Set<String> newDeferredUuids = new HashSet<>();
+		ctx.put(DEFERRED_UUIDS_CONTEXT, newDeferredUuids);
+		return newDeferredUuids;
+	}
+
 	private String getParentTableName(Properties ctx, int columnId, int displayType) {
 		if(!isLookup(displayType)) {
 			return null;
