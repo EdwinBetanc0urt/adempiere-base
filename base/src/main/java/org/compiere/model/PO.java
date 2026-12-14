@@ -1181,11 +1181,25 @@ public abstract class PO
 	 * 	Note: it changes the POInfo of the table, shared (cached) by every instance of it, not only this record.
 	 * 	To set the updateable flag of a dictionary column (AD_Column.IsUpdateable) use MColumn.setIsUpdateable
 	 * 	@param updateable updateable
+	 * 	@deprecated the name looks like the setter of the IsUpdateable column; use {@link #setAllColumnUpdateable(boolean)}
 	 */
+	@Deprecated
 	protected void setUpdateable (boolean updateable)
 	{
-		p_info.setUpdateable (updateable);
+		//p_info.setUpdateable (updateable);
+		setAllColumnUpdateable(updateable);
 	}	//	setUpdateable
+
+	/**
+	 * 	Set all columns of the table updateable (same name as upstream).
+	 * 	Note: it changes the POInfo of the table, shared (cached) by every instance of it, not only this record.
+	 * 	To set the updateable flag of a dictionary column (AD_Column.IsUpdateable) use MColumn.setIsUpdateable
+	 * 	@param updateable updateable
+	 */
+	protected void setAllColumnUpdateable (boolean updateable)
+	{
+		p_info.setAllColumnUpdateable(updateable);
+	}	//	setAllColumnUpdateable
 
 	/**
 	 *  Get Column DisplayType

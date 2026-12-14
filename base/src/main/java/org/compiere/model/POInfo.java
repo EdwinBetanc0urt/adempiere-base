@@ -748,12 +748,27 @@ public class POInfo implements Serializable
 	/**
 	 * 	Set all columns updateable
 	 * 	@param updateable updateable
+	 * 	@deprecated use {@link #setAllColumnUpdateable(boolean)}
 	 */
+	@Deprecated
 	public void setUpdateable (boolean updateable)
 	{
-		for (int i = 0; i < columns.length; i++)
-			columns[i].IsUpdateable = updateable;
+		//for (int i = 0; i < columns.length; i++)
+		//	columns[i].IsUpdateable = updateable;
+		setAllColumnUpdateable(updateable);
 	}	//	setUpdateable
+
+	/**
+	 * 	Set all columns updateable (same name as upstream).
+	 * 	Note: the POInfo is cached and shared by every instance of the table
+	 * 	@param updateable updateable
+	 */
+	public void setAllColumnUpdateable (boolean updateable)
+	{
+		for (int i = 0; i < columns.length; i++) {
+			columns[i].IsUpdateable = updateable;
+		}
+	}	//	setAllColumnUpdateable
 
 	/**
 	 *  Is Lookup Column
