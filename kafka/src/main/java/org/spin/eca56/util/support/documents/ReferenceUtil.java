@@ -158,7 +158,9 @@ public class ReferenceUtil {
 		// Captures the word(s) between the above two character(s)
 		// support the two-char tab-context prefix `\d+\|` (e.g. `@0|C_BPartner_ID@`);
 		// the previous single-char class only matched one char, so tab-context columns were never captured.
-		final String COLUMN_NAME_PATTERN = START + "(#|$|\\d+\\||\\|){0,1}(\\w+)" + END;
+		// final String COLUMN_NAME_PATTERN = START + "(#|$|\\d+\\||\\|){0,1}(\\w+)" + END;
+		// `$` is escaped: unescaped it is the end of text in a regex, so `@$Element_PJ@` (accounting context) was never captured
+		final String COLUMN_NAME_PATTERN = START + "(#|\\$|\\d+\\||\\|){0,1}(\\w+)" + END;
 
 		Pattern pattern = Pattern.compile(
 			COLUMN_NAME_PATTERN,
