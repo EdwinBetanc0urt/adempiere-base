@@ -1235,6 +1235,10 @@ public class MTable extends X_AD_Table
 		// Rename constraints by creating new ones and then dropping the old ones.
 		boolean hasPK = false;
 		boolean hasParents = false;
+		//	The primary key of the database is renamed (RENAME CONSTRAINT), not dropped and created again: dropping it
+		//	needed CASCADE, which also dropped the foreign keys of other tables that reference it, and they were not
+		//	created again. A renamed table and its constraints keep their foreign keys
+		boolean hasDatabasePK = false;
 		StringBuffer constraints = new StringBuffer();
 		String constraintName = "";
 
@@ -1284,11 +1288,22 @@ public class MTable extends X_AD_Table
 				if (rs.getString("PK_Name") != null)
 				{
 					constraintName = rs.getString("PK_Name");
-					if (constraintName != null && constraintName.length() > 0)
+					if (constraintName != null && constraintName.length() > 0 && !hasDatabasePK)
 					{
+						hasDatabasePK = true;
+						/*
 						constraints.append(" ").append("ALTER TABLE IF EXISTS ")
 							.append(getTableName()).append(" DROP CONSTRAINT IF EXISTS ")
-							.append(constraintName).append(" CASCADE").append(DB.SQLSTATEMENT_SEPARATOR);					
+							.append(constraintName).append(" CASCADE").append(DB.SQLSTATEMENT_SEPARATOR);
+						*/
+						String newConstraintName = getKeyConstraintName(getTableName());
+						if (!constraintName.equalsIgnoreCase(newConstraintName))
+						{
+							constraints.append(" ").append("ALTER TABLE IF EXISTS ")
+								.append(getTableName()).append(" RENAME CONSTRAINT ")
+								.append(constraintName).append(" TO ").append(newConstraintName)
+								.append(DB.SQLSTATEMENT_SEPARATOR);
+						}
 					}
 				}
 			}
@@ -1316,13 +1331,14 @@ public class MTable extends X_AD_Table
 			if (column.isParent())
 				hasParents = true;
 			String constraint = column.getConstraint(getTableName());
-			if (constraint != null && constraint.length() > 0)
+			//	The primary key is kept (renamed above) when the table already has one
+			if (constraint != null && constraint.length() > 0 && !hasDatabasePK)
 				constraints.append(" ").append("ALTER TABLE IF EXISTS ")
 				.append(getTableName()).append(" ADD ")
 				.append(constraint).append(DB.SQLSTATEMENT_SEPARATOR);					
 		}
-		//	Multi Column PK 
-		if (!hasPK && hasParents)
+		//	Multi Column PK (only when the table has no primary key in the database, see above)
+		if (!hasPK && hasParents && !hasDatabasePK)
 		{
 			StringBuffer cols = new StringBuffer();
 			for (MColumn column : columns) {
@@ -1350,6 +1366,19 @@ public class MTable extends X_AD_Table
 		sb.append(constraints);
 		return sb.toString();
 	}	//	getSQLAlter
+
+	/**
+	 * Name of the primary key constraint of a table, the same as MColumn.getConstraint and the multi column key:
+	 * the table name (cut to 26 characters, Oracle restricts object names to 30) plus "_Key"
+	 * @param tableName table name
+	 * @return constraint name
+	 */
+	private static String getKeyConstraintName(String tableName) {
+		if (tableName.length() > 26) {
+			return tableName.substring(0, 26) + "_Key";
+		}
+		return tableName + "_Key";
+	}	//	getKeyConstraintName
 
 	/**
 	 * Sync changes in this table definition with the database.
