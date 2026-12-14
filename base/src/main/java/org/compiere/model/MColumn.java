@@ -356,7 +356,16 @@ public class MColumn extends X_AD_Column
 			}
 		} else {
 			//	Set field Length
-			setFieldLength(DisplayType.getDBDataLength(this));
+			//	Only when the type, the reference or the length changed, and not in direct load (pack-in, migration).
+			//	Before, any change (e.g. only the name) normalized the length, which marked the column to sync and added
+			//	migration steps nobody asked for, and in direct load it replaced the length that the package brings
+			//setFieldLength(DisplayType.getDBDataLength(this));
+			if (!isDirectLoad()
+					&& (is_ValueChanged(COLUMNNAME_AD_Reference_ID)
+						|| is_ValueChanged(COLUMNNAME_AD_Reference_Value_ID)
+						|| is_ValueChanged(COLUMNNAME_FieldLength))) {
+				setFieldLength(DisplayType.getDBDataLength(this));
+			}
 		}
 		
 		//	BR [ 9223372036854775807 ]
