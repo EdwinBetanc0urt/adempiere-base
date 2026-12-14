@@ -403,10 +403,29 @@ public class MColumn extends X_AD_Column
 			if(element.is_new()) {
 				throw new AdempiereException("@AD_Element_ID@ " + getAD_Element_ID () + " @NotFound@");
 			}
-			setColumnName (element.getColumnName());
-			setName (element.getName());
-			setDescription (element.getDescription());
-			setHelp (element.getHelp());
+			//	Direct load (pack-in, migration, replication): the values of the package are kept and only the empty ones
+			//	are taken from the element. The element may be updated later in the same package (and its afterSave,
+			//	that propagates the terminology, does not run in direct load): taking it now overwrote, for example,
+			//	a column renamed by the package with the previous name of the element
+			if (isDirectLoad()) {
+				if (Util.isEmpty(getColumnName(), true)) {
+					setColumnName (element.getColumnName());
+				}
+				if (Util.isEmpty(getName(), true)) {
+					setName (element.getName());
+				}
+				if (Util.isEmpty(getDescription(), true)) {
+					setDescription (element.getDescription());
+				}
+				if (Util.isEmpty(getHelp(), true)) {
+					setHelp (element.getHelp());
+				}
+			} else {
+				setColumnName (element.getColumnName());
+				setName (element.getName());
+				setDescription (element.getDescription());
+				setHelp (element.getHelp());
+			}
 		}
 		
 		//  In beforeSave, determine if a sync of the database is required.

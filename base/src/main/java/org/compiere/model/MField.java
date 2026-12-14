@@ -21,6 +21,7 @@ import java.util.Properties;
 
 import org.adempiere.core.domains.models.I_AD_Window;
 import org.adempiere.core.domains.models.X_AD_Field;
+import org.compiere.util.Util;
 
 
 /**
@@ -135,7 +136,21 @@ public class MField extends X_AD_Field
 			&& isCentrallyMaintained())
 		{
 			M_Element element = M_Element.getOfColumn(getCtx(), getAD_Column_ID(), get_TrxName());
-			if(element != null)
+			//	Direct load (pack-in, migration, replication): the values of the package are kept and only the empty ones
+			//	are taken from the element, which may be updated later in the same package
+			if(element != null && isDirectLoad())
+			{
+				if (Util.isEmpty(getName(), true)) {
+					setName (element.getName ());
+				}
+				if (Util.isEmpty(getDescription(), true)) {
+					setDescription (element.getDescription ());
+				}
+				if (Util.isEmpty(getHelp(), true)) {
+					setHelp (element.getHelp());
+				}
+			}
+			else if(element != null)
 			{
 				setName (element.getName ());
 				setDescription (element.getDescription ());
