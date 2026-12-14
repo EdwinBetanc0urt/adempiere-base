@@ -460,6 +460,18 @@ public class MLookupFactory
 		}
 	}	//	warnTableDirectFallback
 
+	/**
+	 * Language of a lookup cache key
+	 * @param language language of the lookup
+	 * @return AD_Language, or an empty string when there is no language
+	 */
+	private static String getCacheLanguage(Language language) {
+		if (language == null || language.getAD_Language() == null) {
+			return "";
+		}
+		return language.getAD_Language();
+	}	//	getCacheLanguage
+
 	/***************************************************************************
 	 *	Get Lookup SQL for Table Lookup
 	 *  @param ctx context for access and dynamic access
@@ -473,7 +485,10 @@ public class MLookupFactory
 		int WindowNo, int AD_Reference_Value_ID)
 	{
 		//	Try cache - assume no language change
-		String key = Env.getAD_Client_ID(ctx) + "|" + String.valueOf(AD_Reference_Value_ID);
+		// String key = Env.getAD_Client_ID(ctx) + "|" + String.valueOf(AD_Reference_Value_ID);
+		//	The SQL has the language of the translation (_Trl.AD_Language) and of the display format:
+		//	on a server (gRPC/ZK) users of other languages share the cache, so the language is part of the key
+		String key = Env.getAD_Client_ID(ctx) + "|" + String.valueOf(AD_Reference_Value_ID) + "|" + getCacheLanguage(language);
 		MLookupInfo retValue = (MLookupInfo)s_cacheRefTable.get(key);
 		if (retValue != null)
 		{
@@ -924,7 +939,9 @@ public class MLookupFactory
 		int ZoomWindowPO = 0;
 
 		//try cache
-		String cacheKey = Env.getAD_Client_ID(ctx) + "|" + TableName + "." + KeyColumn;
+		// String cacheKey = Env.getAD_Client_ID(ctx) + "|" + TableName + "." + KeyColumn;
+		//	The language is part of the key, the same as getLookup_Table
+		String cacheKey = Env.getAD_Client_ID(ctx) + "|" + TableName + "." + KeyColumn + "|" + getCacheLanguage(language);
 		if (s_cacheRefTable.containsKey(cacheKey))
 			return s_cacheRefTable.get(cacheKey).cloneIt();
 
