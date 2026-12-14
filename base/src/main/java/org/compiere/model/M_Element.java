@@ -258,7 +258,10 @@ public class M_Element extends X_AD_Element
 					whereClause = new StringBuffer("UPPER(ColumnName)=?")
 										.append(" AND IsCentrallyMaintained=? AND AD_Element_ID IS NULL");
 					List<MProcessPara> processParas = new Query(getCtx(), MProcessPara.Table_Name, whereClause.toString(), get_TrxName())
-							.setParameters(DB.TO_STRING(oldColumnName.toUpperCase()), true)
+							//	Bind parameter: the plain value. DB.TO_STRING added the SQL quotes to the value ('NAME'), so it
+							//	never matched and these parameters were not updated when the column name of the element changed
+							//.setParameters(DB.TO_STRING(oldColumnName.toUpperCase()), true)
+							.setParameters(oldColumnName.toUpperCase(), true)
 							.list();
 					no = 0;
 					for (MProcessPara para: processParas)
