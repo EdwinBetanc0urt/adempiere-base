@@ -332,8 +332,11 @@ public class MLookupFactory
 		if (Env.isBaseLanguage(language, "AD_Ref_List"))
 			realSQL.append("AD_Ref_List.Name,AD_Ref_List.IsActive FROM AD_Ref_List");
 		else
-			realSQL.append("trl.Name, AD_Ref_List.IsActive "
-				+ "FROM AD_Ref_List INNER JOIN AD_Ref_List_Trl trl "
+			//	without a translation row, the base name is shown (an INNER JOIN would hide the entry)
+			//realSQL.append("trl.Name, AD_Ref_List.IsActive "
+			//	+ "FROM AD_Ref_List INNER JOIN AD_Ref_List_Trl trl "
+			realSQL.append("COALESCE(trl.Name, AD_Ref_List.Name), AD_Ref_List.IsActive "
+				+ "FROM AD_Ref_List LEFT JOIN AD_Ref_List_Trl trl "
 				+ " ON (AD_Ref_List.AD_Ref_List_ID=trl.AD_Ref_List_ID AND trl.AD_Language='")
 					.append(language.getAD_Language()).append("')");
 		realSQL.append(" WHERE AD_Ref_List.AD_Reference_ID=").append(AD_Reference_Value_ID);
@@ -362,8 +365,11 @@ public class MLookupFactory
 		if (Env.isBaseLanguage(language, "AD_Ref_List"))
 			realSQL.append("AD_Ref_List.Name FROM AD_Ref_List");
 		else
-			realSQL.append("trl.Name "
-				+ "FROM AD_Ref_List INNER JOIN AD_Ref_List_Trl trl "
+			//	without a translation row, the base name is shown
+			//realSQL.append("trl.Name "
+			//	+ "FROM AD_Ref_List INNER JOIN AD_Ref_List_Trl trl "
+			realSQL.append("COALESCE(trl.Name, AD_Ref_List.Name) "
+				+ "FROM AD_Ref_List LEFT JOIN AD_Ref_List_Trl trl "
 				+ " ON (AD_Ref_List.AD_Ref_List_ID=trl.AD_Ref_List_ID AND trl.AD_Language='")
 					.append(language.getAD_Language()).append("')");
 		realSQL.append(" WHERE AD_Ref_List.AD_Reference_ID=").append(AD_Reference_Value_ID)
@@ -593,14 +599,21 @@ public class MLookupFactory
 			{
 				if (isValueDisplayed)
 					realSQL.append("NVL(").append(TableName).append(".Value,'-1') || '-' || ");
-				if (displayColumnSQL != null && displayColumnSQL.trim().length() > 0)
+				if (displayColumnSQL != null && displayColumnSQL.trim().length() > 0) {
 					realSQL.append("NVL(").append(displayColumnSQL).append(",'-1')");
-				else
-					realSQL.append("NVL(").append(TableName).append("_Trl.").append(DisplayColumn).append(",'-1')");
+				}
+				else {
+					//	without a translation row, the base value is shown
+					//realSQL.append("NVL(").append(TableName).append("_Trl.").append(DisplayColumn).append(",'-1')");
+					realSQL.append("NVL(COALESCE(").append(TableName).append("_Trl.").append(DisplayColumn)
+						.append(",").append(TableName).append(".").append(DisplayColumn).append("),'-1')");
+				}
 			}
 			realSQL.append(",").append(TableName).append(".IsActive");
+			//	LEFT JOIN: a record without a translation row for the language stays in the lookup
 			realSQL.append(" FROM ").append(TableName)
-				.append(" INNER JOIN ").append(TableName).append("_TRL ON (")
+				//.append(" INNER JOIN ").append(TableName).append("_TRL ON (")
+				.append(" LEFT JOIN ").append(TableName).append("_TRL ON (")
 				.append(TableName).append(".").append(KeyColumn)
 				.append("=").append(TableName).append("_Trl.").append(KeyColumn)
 				.append(" AND ").append(TableName).append("_Trl.AD_Language='")
@@ -856,10 +869,14 @@ public class MLookupFactory
 		{
 			if (isValueDisplayed)
 				embedSQL.append(TableNameAlias).append(".Value||'-'||");
-			embedSQL.append(TableName).append("_Trl.").append(DisplayColumn);
+			//	without a translation row, the base value is shown
+			//embedSQL.append(TableName).append("_Trl.").append(DisplayColumn);
+			embedSQL.append("COALESCE(").append(TableName).append("_Trl.").append(DisplayColumn)
+				.append(",").append(TableNameAlias).append(".").append(DisplayColumn).append(")");
 			//
 			embedSQL.append(" FROM ").append(TableName).append(" ").append(TableNameAlias)
-				.append(" INNER JOIN ").append(TableName).append("_TRL ON (")
+				//.append(" INNER JOIN ").append(TableName).append("_TRL ON (")
+				.append(" LEFT JOIN ").append(TableName).append("_TRL ON (")
 				.append(TableNameAlias).append(".").append(KeyColumn)
 				.append("=").append(TableName).append("_Trl.").append(KeyColumn)
 				.append(" AND ").append(TableName).append("_Trl.AD_Language='")
@@ -997,7 +1014,10 @@ public class MLookupFactory
 			//  translated
 			if (ldc.IsTranslated && !Env.isBaseLanguage(language, TableName) && !ldc.IsVirtual)
 			{
-				displayColumn.append(TableName).append("_Trl.").append(ldc.ColumnName);
+				//	without a translation row, the base value is shown
+				//displayColumn.append(TableName).append("_Trl.").append(ldc.ColumnName);
+				displayColumn.append("COALESCE(").append(TableName).append("_Trl.").append(ldc.ColumnName)
+					.append(",").append(columnSQL).append(")");
 			}
 			//  date
 			else if (DisplayType.isDate(ldc.DisplayType))
@@ -1051,8 +1071,10 @@ public class MLookupFactory
 		//  Translation
 		if (isTranslated && !Env.isBaseLanguage(language, TableName))
 		{
+			//	LEFT JOIN: a record without a translation row for the language stays in the lookup
 			realSQL.append(" FROM ").append(TableName)
-				.append(" INNER JOIN ").append(TableName).append("_TRL ON (")
+				//.append(" INNER JOIN ").append(TableName).append("_TRL ON (")
+				.append(" LEFT JOIN ").append(TableName).append("_TRL ON (")
 				.append(TableName).append(".").append(KeyColumn)
 				.append("=").append(TableName).append("_Trl.").append(KeyColumn)
 				.append(" AND ").append(TableName).append("_Trl.AD_Language='")
@@ -1170,7 +1192,10 @@ public class MLookupFactory
 			//  translated
 			if (ldc.IsTranslated && !Env.isBaseLanguage(language, TableName) && !ldc.IsVirtual)
 			{
-				embedSQL.append(TableName).append("_Trl.").append(ldc.ColumnName);
+				//	without a translation row, the base value is shown
+				//embedSQL.append(TableName).append("_Trl.").append(ldc.ColumnName);
+				embedSQL.append("COALESCE(").append(TableName).append("_Trl.").append(ldc.ColumnName)
+					.append(",").append(columnSQL).append(")");
 			}
 			//  date, number
 			else if (DisplayType.isDate(ldc.DisplayType) || DisplayType.isNumeric(ldc.DisplayType))
@@ -1219,7 +1244,9 @@ public class MLookupFactory
 		//  Translation
 		if (isTranslated && !Env.isBaseLanguage(language, TableName))
 		{
-			embedSQL.append(" INNER JOIN ").append(TableName).append("_TRL ON (")
+			//	LEFT JOIN: without a translation row the base value is shown
+			//embedSQL.append(" INNER JOIN ").append(TableName).append("_TRL ON (")
+			embedSQL.append(" LEFT JOIN ").append(TableName).append("_TRL ON (")
 				.append(TableName).append(".").append(KeyColumn)
 				.append("=").append(TableName).append("_Trl.").append(KeyColumn)
 				.append(" AND ").append(TableName).append("_Trl.AD_Language=")
