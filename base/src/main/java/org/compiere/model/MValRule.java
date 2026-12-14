@@ -90,16 +90,19 @@ public class MValRule extends X_AD_Val_Rule {
 		if (code == null || code.trim().isEmpty()) {
 			throw new AdempiereException("@Code@ @IsMandatory@");
 		}
-		//	A context variable is written as @Name@: an odd number of @ usually means one is not closed.
-		//	Only a warning, the code can have a literal @ (e.g. Email LIKE '%@%').
-		//	The @SQL= prefix (default value syntax) has a single @ that is not closed: it is not counted
-		String codeToCheck = code.trim();
-		if (codeToCheck.toUpperCase().startsWith("@SQL=")) {
-			codeToCheck = codeToCheck.substring(1);
-		}
-		long atCount = codeToCheck.chars().filter(character -> character == '@').count();
-		if (atCount % 2 != 0) {
-			log.warning("@Code@ of " + getName() + " has an odd number of @, a context variable may not be closed: " + code);
+		//	The validation code is parsed with Env.parseContext (MLookup, gRPC lookups), which:
+		//	- does not support the @SQL= prefix (default value syntax)
+		//	- returns the code without parsing when it has an odd number of @ (a literal @, e.g. an email)
+		//	Only warnings: a literal @ without context variables (e.g. Email LIKE '%@%') is valid
+		if (code.trim().matches("(?is)^@SQL\\s*=.*")) {
+			log.warning("@Code@ of " + getName() + " starts with @SQL=, the default value syntax: "
+				+ "a validation rule does not support it and its context variables are not parsed: " + code);
+		} else {
+			long atCount = code.chars().filter(character -> character == '@').count();
+			if (atCount % 2 != 0) {
+				log.warning("@Code@ of " + getName() + " has an odd number of @: Env.parseContext does not parse it, "
+					+ "so none of its context variables is replaced (a variable may not be closed): " + code);
+			}
 		}
 		return true;
 	}	//	beforeSave
