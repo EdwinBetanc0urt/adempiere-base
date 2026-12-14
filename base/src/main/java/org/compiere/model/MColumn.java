@@ -277,7 +277,10 @@ public class MColumn extends X_AD_Column
 		setFieldLength(length);
 		setAD_Reference_ID(AD_Reference);
 		setDefaultValue(defaultValue);
-		setUpdateable(false);
+		//	PO.setUpdateable changes the POInfo of AD_Column, shared (cached) by every MColumn: all the columns of
+		//	AD_Column became not updateable, and the setters of any existing column were ignored until the cache expired.
+		//	The new column keeps the dictionary default (updateable); the caller sets IsUpdateable when it must not be
+		//setUpdateable(false);
 	}	//	MColumn
 	
 	/**

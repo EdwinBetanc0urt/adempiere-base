@@ -1177,7 +1177,9 @@ public abstract class PO
 	}	//	setColumnUpdateable
 
 	/**
-	 * 	Set all columns updateable
+	 * 	Set all columns updateable.
+	 * 	Note: it changes the POInfo of the table, shared (cached) by every instance of it, not only this record.
+	 * 	To set the updateable flag of a dictionary column (AD_Column.IsUpdateable) use MColumn.setIsUpdateable
 	 * 	@param updateable updateable
 	 */
 	protected void setUpdateable (boolean updateable)
