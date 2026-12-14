@@ -618,6 +618,11 @@ public class MColumn extends X_AD_Column
 		//  can be applied.
 		String constraint = getConstraint(table.getTableName());
 		if (constraint != null && constraint.length() > 0) {
+			//	The column statement of a not mandatory column (or of a new table) has no separator:
+			//	without it the constraint is glued to the DEFAULT and the SQL is not valid
+			if (!sql.toString().endsWith(DB.SQLSTATEMENT_SEPARATOR)) {
+				sql.append(DB.SQLSTATEMENT_SEPARATOR);
+			}
 			sql.append("ALTER TABLE ")
 			.append(table.getTableName())
 			.append(" ADD ").append(constraint);
@@ -921,7 +926,7 @@ public class MColumn extends X_AD_Column
 		boolean closeConn = false;
 		
 		boolean errorOccured = true;
-		//	The column was synchronized but could not be made mandatory: the flag stays to show it is still pending
+		//	The column was synchronized but could not be made mandatory (or get its primary key): the flag stays to show it is still pending
 		boolean isNotNullPending = false;
 
 		String returnMessage = "";
@@ -1142,7 +1147,10 @@ public class MColumn extends X_AD_Column
 						if (Util.isEmpty(statement, true)) {
 							continue;
 						}
-						if (statement.trim().toUpperCase().matches("(?s).*\\sSET\\s+NOT\\s+NULL$")) {
+						//	The primary key of a column added to a table with rows also fails (the new column has no values):
+						//	it is applied apart too, so the column is added and the failure is reported
+						if (statement.trim().toUpperCase().matches("(?s).*\\sSET\\s+NOT\\s+NULL$")
+								|| statement.trim().toUpperCase().matches("(?s)^ALTER\\s+TABLE\\s+\\S+\\s+ADD\\s+CONSTRAINT\\s+\\S+\\s+PRIMARY\\s+KEY\\s*\\(.*\\)$")) {
 							notNullStatements.add(statement);
 						} else {
 							hardStatements.add(statement);
@@ -1191,7 +1199,15 @@ public class MColumn extends X_AD_Column
 									}
 								} catch (Exception e) {
 									isNotNullPending = true;
+									String message;
+									if (notNullStatement.toUpperCase().contains("PRIMARY KEY")) {
+										message = tableName + "." + getColumnName() + ": PRIMARY KEY not applied (the table has rows without value or with repeated values, or it has another primary key): " + e.getLocalizedMessage();
+									} else {
+										message = tableName + "." + getColumnName() + ": NOT NULL not applied (the table has rows without value): " + e.getLocalizedMessage();
+									}
+									/*
 									String message = tableName + "." + getColumnName() + ": NOT NULL not applied (the table has rows without value): " + e.getLocalizedMessage();
+									*/
 									log.warning(message);
 									returnMessage += "<br>" + "@Error@ " + message;
 								}
