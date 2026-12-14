@@ -20,6 +20,7 @@ import java.sql.ResultSet;
 import java.util.Properties;
 
 import org.adempiere.core.domains.models.X_AD_Val_Rule;
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.util.CCache;
 
 
@@ -73,4 +74,28 @@ public class MValRule extends X_AD_Val_Rule {
 			s_cache.put (valRuleId, retValue);
 		return retValue;
 	}	//	get
+
+	/**
+	 * Before Save: a validation rule must have code, an empty rule never filters the lookup.
+	 * Not validated on direct load (migration, pack-in), so existing dictionary data is still applied.
+	 * @param newRecord new
+	 * @return true
+	 */
+	@Override
+	protected boolean beforeSave(boolean newRecord) {
+		if (isDirectLoad()) {
+			return true;
+		}
+		String code = getCode();
+		if (code == null || code.trim().isEmpty()) {
+			throw new AdempiereException("@Code@ @IsMandatory@");
+		}
+		//	A context variable is written as @Name@: an odd number of @ usually means one is not closed.
+		//	Only a warning, the code can have a literal @ (e.g. Email LIKE '%@%')
+		long atCount = code.chars().filter(character -> character == '@').count();
+		if (atCount % 2 != 0) {
+			log.warning("@Code@ of " + getName() + " has an odd number of @, a context variable may not be closed: " + code);
+		}
+		return true;
+	}	//	beforeSave
 }
