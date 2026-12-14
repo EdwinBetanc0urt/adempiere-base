@@ -1266,6 +1266,10 @@ public class MTable extends X_AD_Table
 			DatabaseMetaData md = conn.getMetaData();
 			String catalog = DB.getDatabase().getCatalog();
 			String schema = DB.getDatabase().getSchema();
+			//	Rename the native sequence of the table (<TableName>_SEQ, used with SYSTEM_NATIVE_SEQUENCE=Y).
+			//	afterSave renames the AD_Sequence record, the database sequence must follow the table
+			//	or DB.getNextID fails with nextval('<new>_seq') and no record can be created
+			sb.append(getSQLRenameNativeSequence(md, catalog, schema, oldTableName));
 			// Find the old table
 			String tableName = oldTableName;
 			if (md.storesUpperCaseIdentifiers())
@@ -1350,6 +1354,65 @@ public class MTable extends X_AD_Table
 		sb.append(constraints);
 		return sb.toString();
 	}	//	getSQLAlter
+
+	/**
+	 * Get the statement that renames the native sequence of the table (&lt;TableName&gt;_SEQ)
+	 * from the old table name to the new one.
+	 * Returns an empty string when the old sequence does not exist (native sequences not used)
+	 * or when a sequence with the new name already exists (it is kept and the old one is not touched).
+	 * @param md database metadata
+	 * @param catalog catalog
+	 * @param schema schema
+	 * @param oldTableName old table name
+	 * @return rename statement ending with {@link DB#SQLSTATEMENT_SEPARATOR} or empty string
+	 * @throws SQLException
+	 */
+	private String getSQLRenameNativeSequence(DatabaseMetaData md, String catalog, String schema, String oldTableName) throws SQLException {
+		String oldSequenceName = oldTableName + "_SEQ";
+		String newSequenceName = getTableName() + "_SEQ";
+		if (!existsNativeSequence(md, catalog, schema, oldSequenceName)) {
+			return "";
+		}
+		if (existsNativeSequence(md, catalog, schema, newSequenceName)) {
+			log.warning("Native sequence " + newSequenceName + " already exists, " + oldSequenceName + " is not renamed");
+			return "";
+		}
+		if (DB.isOracle()) {
+			return "RENAME " + oldSequenceName + " TO " + newSequenceName + DB.SQLSTATEMENT_SEPARATOR;
+		}
+		return "ALTER SEQUENCE IF EXISTS " + oldSequenceName + " RENAME TO " + newSequenceName + DB.SQLSTATEMENT_SEPARATOR;
+	}	//	getSQLRenameNativeSequence
+
+	/**
+	 * Check if a database sequence exists
+	 * @param md database metadata
+	 * @param catalog catalog
+	 * @param schema schema
+	 * @param sequenceName sequence name (case insensitive)
+	 * @return true when the sequence exists
+	 * @throws SQLException
+	 */
+	private boolean existsNativeSequence(DatabaseMetaData md, String catalog, String schema, String sequenceName) throws SQLException {
+		String name = sequenceName;
+		if (md.storesUpperCaseIdentifiers()) {
+			name = name.toUpperCase();
+		} else if (md.storesLowerCaseIdentifiers()) {
+			name = name.toLowerCase();
+		}
+		//	The name is a search pattern: escape the wildcards ("_" is in every sequence name)
+		String escape = md.getSearchStringEscape();
+		if (escape != null && !escape.isEmpty()) {
+			name = name.replace(escape, escape + escape)
+				.replace("_", escape + "_")
+				.replace("%", escape + "%");
+		}
+		ResultSet rs = md.getTables(catalog, schema, name, new String[] {"SEQUENCE"});
+		try {
+			return rs.next();
+		} finally {
+			rs.close();
+		}
+	}	//	existsNativeSequence
 
 	/**
 	 * Sync changes in this table definition with the database.
