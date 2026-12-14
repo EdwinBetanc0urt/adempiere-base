@@ -439,6 +439,14 @@ public class MColumn extends X_AD_Column
 					setNameOldValue(null);
 
 				}
+				//	A rename over a change that is not synchronized yet (e.g. a new length): without the old name,
+				//	the sync does not find the column to rename and adds a new empty one. The name in the database is
+				//	the one before this change, unless a previous rename is pending (then NameOldValue already has it)
+				else if (!newRecord
+						&& is_ValueChanged(MColumn.COLUMNNAME_ColumnName)
+						&& Util.isEmpty(getNameOldValue(), true)) {
+					setNameOldValue((String) this.get_ValueOld(MColumn.COLUMNNAME_ColumnName));
+				}
 			}
 			else
 			{
