@@ -195,6 +195,59 @@ public class MMigrationStep extends X_AD_MigrationStep {
 	}
 
 	/**
+	 * Key values of a translation step (record and language), for its warning
+	 * @return text with the key values of the step
+	 */
+	private String getTranslationKeyInfo() {
+		StringBuilder info = new StringBuilder("Record_ID=").append(getRecord_ID());
+		if (m_migrationData != null) {
+			for (MMigrationData data : m_migrationData) {
+				MColumn column = (MColumn) data.getAD_Column();
+				if (column != null
+						&& (column.isParent() || column.getColumnName().equals("AD_Language"))) {
+					info.append(", ").append(column.getColumnName()).append("=")
+						.append(data.getNewValue() != null ? data.getNewValue() : data.getOldValue());
+				}
+			}
+		}
+		return info.toString();
+	}	//	getTranslationKeyInfo
+
+	/**
+	 * Text for ErrorMsg, cut to the length of the column
+	 * @param message message
+	 * @return message (at most 2000 characters) or null
+	 */
+	private static String getErrorMsgText(String message) {
+		if (message == null || message.length() <= 2000) {
+			return message;
+		}
+		return message.substring(0, 2000);
+	}	//	getErrorMsgText
+
+	/**
+	 * Last save error logged by PO.save
+	 * @return error message or a generic text
+	 */
+	private String getLastSaveError() {
+		org.compiere.util.ValueNamePair error = CLogger.retrieveError();
+		if (error != null) {
+			String message = error.getName();
+			if (message == null || message.trim().length() == 0) {
+				message = error.getValue();
+			}
+			if (message != null && message.trim().length() > 0) {
+				return message;
+			}
+		}
+		Exception exception = CLogger.retrieveException();
+		if (exception != null && exception.getLocalizedMessage() != null) {
+			return exception.getLocalizedMessage();
+		}
+		return "save failed";
+	}	//	getLastSaveError
+
+	/**
 	 * Apply or rollback the migration step.  If the step has been applied and the action is
 	 * "Rollback", then rollback the step.  Otherwise, the step will be applied.  For backwards
 	 * compatibility, validation checking of ID columns is turned off.  The parent status is
@@ -615,6 +668,8 @@ public class MMigrationStep extends X_AD_MigrationStep {
 	 */
 	private String applyPO() {
 		boolean syncColumnImmediately = false;
+		//	Reason why a translation step was not saved (the migration goes on)
+		String translationWarning = null;
 		if ( getAD_Table_ID() == 0 )
 		{
 			bailout("No table defined");
@@ -633,11 +688,17 @@ public class MMigrationStep extends X_AD_MigrationStep {
 				po.set_ValueNoCheck(po.get_KeyColumns()[0], getRecord_ID());
 			} else if(po == null 
 					&& table.getTableName().endsWith("_Trl")) {
+				//	A missing translation row does not stop the migration, but the step says that nothing was done
+				String warning = "@Warning@ " + getAction() + " skipped: translation record not found in "
+						+ table.getTableName() + " (" + getTranslationKeyInfo() + ")";
+				log.warning(this.toString() + " " + warning);
 				setStatusCode(MMigrationStep.STATUSCODE_Applied);
 				setApply(MMigrationStep.APPLY_Rollback);
-				setErrorMsg(null);
+				//setErrorMsg(null);
+				setErrorMsg(getErrorMsgText(warning));
 				saveEx();
-				return "successfully applied";
+				//return "successfully applied";
+				return "applied with warning: " + warning;
 			} else if (po == null) // Action other than insert
 			{
 				// The PO has not been set and we aren't inserting a new record - something is wrong.
@@ -722,7 +783,14 @@ public class MMigrationStep extends X_AD_MigrationStep {
 			} else {
 				if(po.get_TableName().endsWith("Trl")
 						&& getAction().equals(MMigrationStep.ACTION_Insert)) {
-					po.save(get_TrxName());
+					//	A translation that cannot be saved (e.g. its base record does not exist) does not stop the
+					//	migration (PO.save rolls back to its savepoint), but the step keeps the reason
+					//po.save(get_TrxName());
+					if (!po.save(get_TrxName())) {
+						translationWarning = "@Warning@ translation not saved in " + po.get_TableName()
+								+ " (" + getTranslationKeyInfo() + "): " + getLastSaveError();
+						log.warning(this.toString() + " " + translationWarning);
+					}
 				} else {
 					po.saveEx(get_TrxName());
 				}
@@ -750,11 +818,16 @@ public class MMigrationStep extends X_AD_MigrationStep {
 		}
 		setStatusCode(MMigrationStep.STATUSCODE_Applied);
 		setApply(MMigrationStep.APPLY_Rollback);
-		setErrorMsg(null);
+		//setErrorMsg(null);
+		setErrorMsg(getErrorMsgText(translationWarning));
 		saveEx();
 		if (syncColumnImmediately)
 			getParent().syncColumn();
 
+		//return "successfully applied";
+		if (translationWarning != null) {
+			return "applied with warning: " + translationWarning;
+		}
 		return "successfully applied";
 	}
 	
