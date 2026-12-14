@@ -91,8 +91,13 @@ public class MValRule extends X_AD_Val_Rule {
 			throw new AdempiereException("@Code@ @IsMandatory@");
 		}
 		//	A context variable is written as @Name@: an odd number of @ usually means one is not closed.
-		//	Only a warning, the code can have a literal @ (e.g. Email LIKE '%@%')
-		long atCount = code.chars().filter(character -> character == '@').count();
+		//	Only a warning, the code can have a literal @ (e.g. Email LIKE '%@%').
+		//	The @SQL= prefix (default value syntax) has a single @ that is not closed: it is not counted
+		String codeToCheck = code.trim();
+		if (codeToCheck.toUpperCase().startsWith("@SQL=")) {
+			codeToCheck = codeToCheck.substring(1);
+		}
+		long atCount = codeToCheck.chars().filter(character -> character == '@').count();
 		if (atCount % 2 != 0) {
 			log.warning("@Code@ of " + getName() + " has an odd number of @, a context variable may not be closed: " + code);
 		}
