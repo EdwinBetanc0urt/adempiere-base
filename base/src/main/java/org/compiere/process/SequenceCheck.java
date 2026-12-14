@@ -253,18 +253,21 @@ public class SequenceCheck extends SvrProcess
 									+ oldSys + " -> " + seq.getCurrentNextSys());
 						}
 						seq.saveEx();
-						if(isNewSequence) {
-							if(createMissingNativeSequence(seq, transactionName)) {
-								logMessages.add("Native Sequence Created => " + seq.getName());
-							}
+						//	The native sequence can be missing also for a sequence that is not new
+						//	(table renamed, sequence dropped, native sequences enabled later):
+						//	create it whenever it is missing
+						if(createMissingNativeSequence(seq, transactionName)) {
+							logMessages.add("Native Sequence Created => " + seq.getName());
 						}
 						counterValue.incrementAndGet();
-					} else if(isNewSequence) {
-						String originalDescription = seq.getDescription();
-						seq.setDescription(originalDescription + "-");
-						seq.saveEx();
-						seq.setDescription(originalDescription);
-						seq.saveEx();
+					} else {
+						if(isNewSequence) {
+							String originalDescription = seq.getDescription();
+							seq.setDescription(originalDescription + "-");
+							seq.saveEx();
+							seq.setDescription(originalDescription);
+							seq.saveEx();
+						}
 						if(createMissingNativeSequence(seq, transactionName)) {
 							logMessages.add("Native Sequence Created => " + seq.getName());
 						}
@@ -339,10 +342,35 @@ public class SequenceCheck extends SvrProcess
 			return false;
 		}
 		boolean SYSTEM_NATIVE_SEQUENCE = MSysConfig.getBooleanValue("SYSTEM_NATIVE_SEQUENCE",false);
-		if(SYSTEM_NATIVE_SEQUENCE) {
-			CConnection.get().getDatabase().createSequence(name+"_SEQ", 1, 0 , 99999999,  sequence.getNextID(), transactionName);
+		if(!SYSTEM_NATIVE_SEQUENCE) {
+			return false;
 		}
-		return true;
+		//	Only for a real table: views and names without a table do not use a sequence
+		int tables = DB.getSQLValueEx(transactionName,
+			"SELECT COUNT(*) FROM AD_Table WHERE UPPER(TableName) = UPPER(?) AND IsView = 'N'", name);
+		if(tables <= 0) {
+			return false;
+		}
+		//	Never touch an existing native sequence: createSequence would RESTART it with the
+		//	AD_Sequence value, which is not maintained with native sequences and can be behind
+		if(existsNativeSequence(name + "_SEQ", transactionName)) {
+			return false;
+		}
+		//	CurrentNext was validated against the table maximum ID before (validateTableIDValue)
+		return CConnection.get().getDatabase().createSequence(name+"_SEQ", 1, 0 , 99999999,  sequence.getNextID(), transactionName);
+	}
+
+	/**
+	 * Check if a native database sequence exists
+	 * @param sequenceName sequence name (case insensitive)
+	 * @param transactionName transaction
+	 * @return true when the sequence exists
+	 */
+	private static boolean existsNativeSequence(String sequenceName, String transactionName) {
+		String sql = DB.isOracle()
+			? "SELECT COUNT(*) FROM USER_SEQUENCES WHERE UPPER(SEQUENCE_NAME) = ?"
+			: "SELECT COUNT(*) FROM pg_class WHERE UPPER(relname) = ? AND relkind = 'S'";
+		return DB.getSQLValueEx(transactionName, sql, sequenceName.toUpperCase()) > 0;
 	}
 	
 	/**
