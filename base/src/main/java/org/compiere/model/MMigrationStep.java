@@ -790,6 +790,15 @@ public class MMigrationStep extends X_AD_MigrationStep {
 					String value = data.getBackupValue();
 					if ( data.isBackupNull() )
 						value = null;
+					//	The backup value is taken only when the step is applied (applyPO). A delete step recorded
+					//	in the origin (migration log) was never applied: its values are the old values, without
+					//	them the record was re-created empty
+					if (value == null && !data.isBackupNull()) {
+						value = data.getOldValue();
+						if (data.isOldNull()) {
+							value = null;
+						}
+					}
 
 					MColumn column = (MColumn) data.getAD_Column();
                     if(column == null)
