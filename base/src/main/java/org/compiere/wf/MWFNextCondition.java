@@ -25,6 +25,7 @@ import org.adempiere.core.domains.models.X_AD_WF_NextCondition;
 import org.compiere.model.PO;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
+import org.compiere.util.Evaluator;
 import org.compiere.util.Util;
 
 /**
@@ -140,8 +141,10 @@ public class MWFNextCondition extends X_AD_WF_NextCondition
 				
 				if(o != null)
 					sRet = o.toString();
-			} else if(sValue.startsWith("@SQL=")) {
-				String sql = sValue.substring(5);			//	w/o tag
+			// } else if(sValue.startsWith("@SQL=")) {
+			} else if(Evaluator.isSQLStatement(sValue)) {
+				// String sql = sValue.substring(5);			//	w/o tag
+				String sql = Evaluator.removeSQLPrefix(sValue);	//	w/o tag
 				sql = Env.parseVariable(sql, po, get_TrxName(), false);
 				if (Util.isEmpty(sql)) {
 					log.log(Level.CONFIG, "(" + sValue + ") - Default SQL variable parse failed: " + sql);

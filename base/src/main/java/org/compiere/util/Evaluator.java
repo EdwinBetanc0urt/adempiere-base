@@ -22,6 +22,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.StringTokenizer;
 import java.util.logging.Level;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 
 /**
@@ -247,6 +249,37 @@ public class Evaluator
 	}	//	evaluateLogicTuple
 
 	
+	/**	SQL prefix of a default value or a condition value: @SQL= , with optional spaces (@SQL = ), case insensitive	*/
+	private static final Pattern SQL_PREFIX_PATTERN = Pattern.compile("^\\s*@SQL\\s*=\\s*", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * Is the value a SQL statement (starts with @SQL=, spaces around the = are allowed: @SQL = )
+	 * @param value default value or condition value
+	 * @return true if it starts with the SQL prefix
+	 */
+	public static boolean isSQLStatement(String value) {
+		if (value == null) {
+			return false;
+		}
+		return SQL_PREFIX_PATTERN.matcher(value).find();
+	}	//	isSQLStatement
+
+	/**
+	 * Get the SQL statement without the @SQL= prefix (spaces around the = are allowed: @SQL = )
+	 * @param value default value or condition value
+	 * @return the statement without the prefix, or the value when it has no SQL prefix
+	 */
+	public static String removeSQLPrefix(String value) {
+		if (value == null) {
+			return null;
+		}
+		Matcher matcher = SQL_PREFIX_PATTERN.matcher(value);
+		if (matcher.find()) {
+			return value.substring(matcher.end());
+		}
+		return value;
+	}	//	removeSQLPrefix
+
 	/**
 	 *  Parse String and add variables with @ to the list.
 	 *  @param list list to be added to
@@ -258,7 +291,9 @@ public class Evaluator
 			return;
 	//	log.fine( "MField.parseDepends", parseString);
 		//	FR [ 305 ]
-		String s = parseString.replaceFirst("@SQL=", "");
+		// String s = parseString.replaceFirst("@SQL=", "");
+		//	@SQL = (with spaces) is also a SQL prefix: its @ is not a variable
+		String s = removeSQLPrefix(parseString);
 		//  while we have variables
 		while (s.indexOf('@') != -1)
 		{

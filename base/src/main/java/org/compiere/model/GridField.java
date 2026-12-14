@@ -645,9 +645,12 @@ public class GridField
 		 *  (b) SQL Statement (for data integity & consistency)
 		 */
 		String	defStr = "";
-		if (m_vo.DefaultValue.startsWith("@SQL="))
+		// if (m_vo.DefaultValue.startsWith("@SQL="))
+		//	@SQL = (with spaces) is also a SQL default value, as in the gRPC server
+		if (Evaluator.isSQLStatement(m_vo.DefaultValue))
 		{
-			String sql = m_vo.DefaultValue.substring(5);			//	w/o tag
+			// String sql = m_vo.DefaultValue.substring(5);			//	w/o tag
+			String sql = Evaluator.removeSQLPrefix(m_vo.DefaultValue);	//	w/o tag
 			//sql = Env.parseContext(m_vo.ctx, m_vo.WindowNo, sql, false, true);	//	replace variables
 			//hengsin, capture unparseable error to avoid subsequent sql exception
 			sql = Env.parseContext(m_vo.ctx, m_vo.WindowNo, sql, false, false);	//	replace variables
@@ -684,7 +687,8 @@ public class GridField
 		/**
 		 * 	(c) Field DefaultValue		=== similar code in AStartRPDialog.getDefault ===
 		 */
-		if (!m_vo.DefaultValue.equals("") && !m_vo.DefaultValue.startsWith("@SQL="))
+		// if (!m_vo.DefaultValue.equals("") && !m_vo.DefaultValue.startsWith("@SQL="))
+		if (!m_vo.DefaultValue.equals("") && !Evaluator.isSQLStatement(m_vo.DefaultValue))
 		{
 			defStr = "";		//	problem is with texts like 'sss;sss'
 			//	It is one or more variables/constants
