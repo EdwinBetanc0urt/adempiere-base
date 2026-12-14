@@ -734,12 +734,16 @@ public class MTable extends X_AD_Table
 				setNameOldValue((String) this.get_ValueOld(MTable.COLUMNNAME_TableName));
 			}
 		}
+		//	The EntityType is propagated to the columns once, in afterSave (only the columns of the previous EntityType).
+		//	Here it was done a first time, also in direct load (pack-in), overwriting the EntityType of every column
+		/*
 		if(is_ValueChanged(COLUMNNAME_EntityType) && !newRecord) {
 			getColumnsAsList().forEach(column -> {
 				column.setEntityType(getEntityType());
 				column.saveEx();
 			});
 		}
+		*/
 		return true;
 	}	//	beforeSave
 	
@@ -811,11 +815,17 @@ public class MTable extends X_AD_Table
 			// Ignore errors
 			syncDatabase(null);
 		}
+		//	Only the columns that had the previous EntityType of the table: a column of another module (e.g. a column of
+		//	a customization added to a core table) keeps its EntityType, so it is still exported with its own module.
+		//	Not in direct load (afterSave does not run): a pack-in or migration brings the EntityType of each column
 		if(!newRecord && is_ValueChanged(COLUMNNAME_EntityType)) {
-			getColumnsAsList(true).forEach(column -> {
-				column.setEntityType(getEntityType());
-				column.saveEx();
-			});
+			String previousEntityType = (String) get_ValueOld(COLUMNNAME_EntityType);
+			getColumnsAsList(true).stream()
+				.filter(column -> previousEntityType == null || previousEntityType.equals(column.getEntityType()))
+				.forEach(column -> {
+					column.setEntityType(getEntityType());
+					column.saveEx();
+				});
 		}
 		return success;
 	}	//	afterSave
