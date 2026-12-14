@@ -177,7 +177,15 @@ public class MMigrationStep extends X_AD_MigrationStep {
 						|| ( event.equals(MMigrationStep.ACTION_Update) && po.is_ValueChanged(i)) 
 						|| isMultiKeyColumn)
 				{
-					if (value == null && info.getDefaultLogic(i) != null && !info.isColumnMandatory(i)) {
+					//	A null value is stored with its default only when the database applies it: an Insert does not
+					//	send null values (PO.saveNew), so the column gets its DEFAULT, and the DEFAULT exists only for a
+					//	constant default (MColumn.getDefaultValueSQL). A context default (@#Date@, @#AD_Org_ID@, @SQL=)
+					//	or an Update that clears the value leaves NULL: logging the evaluated default put the date or
+					//	organization of the session that made the change in the target
+					//if (value == null && info.getDefaultLogic(i) != null && !info.isColumnMandatory(i)) {
+					if (value == null && info.getDefaultLogic(i) != null && !info.isColumnMandatory(i)
+							&& event.equals(MMigrationStep.ACTION_Insert)
+							&& isDatabaseDefault(info.getDefaultLogic(i), info.getColumnDisplayType(i))) {
 						Object defaultValue = po.getDefaultValue(i);
 						if (defaultValue != null)
 							data.setNewValue(defaultValue.toString());
@@ -193,6 +201,27 @@ public class MMigrationStep extends X_AD_MigrationStep {
 			}
 		}
 	}
+
+	/**
+	 * Is the default value of the column applied by the database when the value is not inserted.
+	 * Same rule as MColumn.getDefaultValueSQL: a context variable, a context name (#...) or -1 for an ID
+	 * gives no database DEFAULT (the column is NULL)
+	 * @param defaultLogic default logic of the column
+	 * @param displayType display type of the column
+	 * @return true when the database DEFAULT is the default value
+	 */
+	private static boolean isDatabaseDefault(String defaultLogic, int displayType) {
+		if (defaultLogic == null || defaultLogic.trim().length() == 0) {
+			return false;
+		}
+		String defaultValue = defaultLogic.trim();
+		if (defaultValue.indexOf('@') != -1
+				|| defaultValue.startsWith("#")
+				|| (DisplayType.isID(displayType) && defaultValue.equals("-1"))) {
+			return false;
+		}
+		return true;
+	}	//	isDatabaseDefault
 
 	/**
 	 * Apply or rollback the migration step.  If the step has been applied and the action is
