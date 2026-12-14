@@ -709,10 +709,18 @@ public class MigrationRepair {
 				return false;
 			}
 		}
-		DB.executeUpdateEx("DELETE FROM AD_MigrationData WHERE AD_MigrationStep_ID IN (SELECT AD_MigrationStep_ID FROM AD_MigrationStep WHERE AD_Migration_ID = ?)",
-			new Object[]{migration.getAD_Migration_ID()}, null);
-		DB.executeUpdateEx("DELETE FROM AD_MigrationStep WHERE AD_Migration_ID = ?", new Object[]{migration.getAD_Migration_ID()}, null);
-		DB.executeUpdateEx("DELETE FROM AD_Migration WHERE AD_Migration_ID = ?", new Object[]{migration.getAD_Migration_ID()}, null);
+		//	The data, steps and migration are deleted in one transaction: with autocommit an error in the middle left
+		//	the migration without steps or the steps without data
+		// DB.executeUpdateEx("DELETE FROM AD_MigrationData WHERE AD_MigrationStep_ID IN (SELECT AD_MigrationStep_ID FROM AD_MigrationStep WHERE AD_Migration_ID = ?)",
+		// 	new Object[]{migration.getAD_Migration_ID()}, null);
+		// DB.executeUpdateEx("DELETE FROM AD_MigrationStep WHERE AD_Migration_ID = ?", new Object[]{migration.getAD_Migration_ID()}, null);
+		// DB.executeUpdateEx("DELETE FROM AD_Migration WHERE AD_Migration_ID = ?", new Object[]{migration.getAD_Migration_ID()}, null);
+		Trx.run(trxName -> {
+			DB.executeUpdateEx("DELETE FROM AD_MigrationData WHERE AD_MigrationStep_ID IN (SELECT AD_MigrationStep_ID FROM AD_MigrationStep WHERE AD_Migration_ID = ?)",
+				new Object[]{migration.getAD_Migration_ID()}, trxName);
+			DB.executeUpdateEx("DELETE FROM AD_MigrationStep WHERE AD_Migration_ID = ?", new Object[]{migration.getAD_Migration_ID()}, trxName);
+			DB.executeUpdateEx("DELETE FROM AD_Migration WHERE AD_Migration_ID = ?", new Object[]{migration.getAD_Migration_ID()}, trxName);
+		});
 		return true;
 	}
 
