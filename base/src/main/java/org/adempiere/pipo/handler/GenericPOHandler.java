@@ -237,6 +237,11 @@ public class GenericPOHandler extends AbstractElementHandler {
 					String parentTableName = getParentTableName(ctx, poInfo.getAD_Column_ID(columnName), poInfo.getColumnDisplayType(index));
 					if(!Util.isEmpty(parentTableName)) {
 						int foreignId = getParentId(ctx, parentTableName, parentUuid);
+						//	The UUID is not in this database: an official record (ID <= MAX_OFFICIAL_ID, same ID in every
+						//	database) can exist with another UUID (created before the UUIDs were unified)
+						if(foreignId <= 0) {
+							foreignId = getParentIdByOfficialId(ctx, parentTableName, atts.getValue(columnName), parentUuid);
+						}
 						if(foreignId > 0) {
 							entity.set_ValueOfColumn(columnName, foreignId);
 						} else if(poInfo.isColumnMandatory(index)
@@ -797,6 +802,46 @@ public class GenericPOHandler extends AbstractElementHandler {
 		}
 		//	Get
 		return getIdFromUUID(ctx, parentTableName, uuid);
+	}
+
+	/**
+	 * Get the parent ID from the ID of the package when its UUID is not in this database.
+	 * Only for an official ID (1 to {@link PackOut#MAX_OFFICIAL_ID}), which is the same record in every database,
+	 * and only when that record exists. A higher ID is local to each database and can be another record.
+	 * @param ctx context
+	 * @param parentTableName parent table
+	 * @param idValue ID of the reference in the package
+	 * @param uuid UUID of the reference in the package (for the log)
+	 * @return parent ID or -1
+	 */
+	private int getParentIdByOfficialId(Properties ctx, String parentTableName, String idValue, String uuid) {
+		if(Util.isEmpty(parentTableName) || Util.isEmpty(idValue, true)) {
+			return -1;
+		}
+		int officialId;
+		try {
+			officialId = Integer.parseInt(idValue.trim());
+		} catch (NumberFormatException e) {
+			return -1;
+		}
+		if(officialId <= 0 || officialId > PackOut.MAX_OFFICIAL_ID) {
+			return -1;
+		}
+		MTable parentTable = MTable.get(ctx, parentTableName);
+		if(parentTable == null
+				|| parentTable.getKeyColumns() == null
+				|| parentTable.getKeyColumns().length != 1) {
+			return -1;
+		}
+		String keyColumnName = parentTable.getKeyColumns()[0];
+		int count = DB.getSQLValueEx(getTrxName(ctx),
+				"SELECT COUNT(*) FROM " + parentTable.getTableName() + " WHERE " + keyColumnName + " = ?", officialId);
+		if(count <= 0) {
+			return -1;
+		}
+		log.warning(parentTableName + " UUID " + uuid + " not found, using the official ID " + officialId
+				+ " that exists with another UUID");
+		return officialId;
 	}
 	
 	/**
