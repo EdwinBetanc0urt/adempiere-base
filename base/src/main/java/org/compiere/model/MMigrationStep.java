@@ -643,6 +643,11 @@ public class MMigrationStep extends X_AD_MigrationStep {
 				// The PO has not been set and we aren't inserting a new record - something is wrong.
 				bailout("Step " + getSeqNo() + ", Record " + getRecord_ID() + " was not found in table " + table.getName() + " (" + table.get_ID() + ").");
 			}
+			//	An Insert that finds a record of this database with the same ID (other UUID) must not overwrite it
+			String idCollisionError = getIdCollisionError(po);
+			if (idCollisionError != null) {
+				bailout(idCollisionError);
+			}
 			//	Set flag for direct load from migration
 			po.setIsDirectLoad(true);
 			boolean syncColumn = po.is_new();
@@ -801,6 +806,11 @@ public class MMigrationStep extends X_AD_MigrationStep {
 				po.saveEx();
 			}
 
+			//	Rollback of an Insert must not delete a record of this database with the same ID (other UUID)
+			String idCollisionError = getIdCollisionError(po);
+			if (idCollisionError != null) {
+				bailout(idCollisionError);
+			}
 			// If the record was inserted, delete it.
 			if ( getAction().equals(MMigrationStep.ACTION_Insert) && po != null)  {
 				//  Force delete to remove processed records and entity types
@@ -886,6 +896,58 @@ public class MMigrationStep extends X_AD_MigrationStep {
 			log.fine("No migration data for step: " + toString());
 	}
 	
+	/**
+	 * Get the UUID value that the step data brings for the record
+	 * @return UUID of the step or null when the step has no UUID value
+	 */
+	private String getStepUUID() {
+		if (m_migrationData == null) {
+			return null;
+		}
+		for (MMigrationData data : m_migrationData) {
+			if (!data.isActive() || data.isNewNull()) {
+				continue;
+			}
+			MColumn column = (MColumn) data.getAD_Column();
+			if (column != null && MTable.COLUMNNAME_UUID.equals(column.getColumnName())) {
+				return data.getNewValue();
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The record of an Insert step is searched by its ID only. When it already exists, it is the
+	 * record of this step only if its UUID is empty or equals the UUID of the step. A different UUID
+	 * means a record of this database that collides with the ID of the migration: it must not be
+	 * overwritten (apply) or deleted (rollback).
+	 * @param po record found for the step
+	 * @return error message for an ID collision, null when there is no collision
+	 */
+	private String getIdCollisionError(PO po) {
+		if (po == null || po.is_new() || !MMigrationStep.ACTION_Insert.equals(getAction())) {
+			return null;
+		}
+		//	Only a single key (ID) can collide: multi key records (_Trl, access) are identified by their keys
+		//	and can have a local UUID (e.g. created by the language maintenance)
+		if (po.get_KeyColumns() == null || po.get_KeyColumns().length != 1) {
+			return null;
+		}
+		if (po.get_ColumnIndex(MTable.COLUMNNAME_UUID) < 0) {
+			return null;
+		}
+		String stepUUID = getStepUUID();
+		String recordUUID = po.get_ValueAsString(MTable.COLUMNNAME_UUID);
+		if (stepUUID == null || stepUUID.trim().isEmpty()
+				|| recordUUID == null || recordUUID.trim().isEmpty()
+				|| stepUUID.trim().equals(recordUUID.trim())) {
+			return null;
+		}
+		return "Step " + getSeqNo() + ", Record " + getRecord_ID() + " of " + po.get_TableName()
+			+ " already exists with another UUID (database: " + recordUUID + ", migration: " + stepUUID + ")."
+			+ " ID collision with a record of this database: it is not overwritten nor deleted.";
+	}
+
 	private List<MMigrationData> getKeyData() {
 		String where = "AD_MigrationStep_ID = " + getAD_MigrationStep_ID();
 		where += " AND EXISTS (SELECT 1 FROM AD_Column c " +
