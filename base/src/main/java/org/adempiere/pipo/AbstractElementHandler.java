@@ -249,6 +249,11 @@ public abstract class AbstractElementHandler implements ElementHandler {
     		sqlD = new StringBuffer("SELECT MAX(AD_PACKAGE_IMP_DETAIL_ID) FROM AD_PACKAGE_IMP_DETAIL");
     		int idDetail = DB.getSQLValue(getTrxName(ctx),sqlD.toString())+1;
     		
+    		//	Every value is escaped, whatever its reference. The "else" below was attached to the inner "if", so only the
+    		//	references 10, 14, 34 and 17 were escaped: a quote in another text (e.g. Text Long, URL, File Name) broke the
+    		//	INSERT, which in PostgreSQL aborted the transaction of the whole pack-in.
+    		//	A null value is still stored as the text "null", the format the package rollback (PackRoll) reads
+    		/*
     		if (referenceId == 10 || referenceId == 14 || referenceId == 34 || referenceId == 17)
     			if (from != null && from.get_Value(i)!= null)
     				colValue = from.get_Value(i).toString().replaceAll("'","''");	    		
@@ -257,6 +262,10 @@ public abstract class AbstractElementHandler implements ElementHandler {
     				colValue = from.get_Value(i).toString().replaceAll("'","''");
 			else
 				;//Ignore
+			*/
+    		if (from != null && from.get_Value(i) != null) {
+    			colValue = from.get_Value(i).toString().replaceAll("'","''");
+    		}
     			    		
     		StringBuffer sqlB = new StringBuffer ("INSERT INTO AD_Package_Imp_Backup") 
     				.append( "(AD_Client_ID, AD_Org_ID, CreatedBy, UpdatedBy, " ) 

@@ -204,6 +204,9 @@ public class PackRoll extends SvrProcess {
 									columnIDName = tableName + "_ID";
 								}
 
+								//	Statement of this column only: before, a column whose type is ignored (dates, ...) executed
+								//	again the statement of the previous column
+								sqlC = null;
 								// Update columns for record
 								// TODO make process more efficient!
 								if (IsKey.equals("Y")
@@ -261,6 +264,11 @@ public class PackRoll extends SvrProcess {
 											|| v_AD_Reference_ID == 14
 											|| v_AD_Reference_ID == 34
 											|| v_AD_Reference_ID == 17
+											//	Text Long, File Path, File Name, URL: also texts (their backup is escaped now)
+											|| v_AD_Reference_ID == 36
+											|| v_AD_Reference_ID == 38
+											|| v_AD_Reference_ID == 39
+											|| v_AD_Reference_ID == 40
 											// Carlos Ruiz globalqss, special
 											// treatment for EntityType
 											// it's a Table reference but must
@@ -269,7 +277,16 @@ public class PackRoll extends SvrProcess {
 													.equalsIgnoreCase("EntityType")))
 										if (rs2.getObject("ColValue")
 												.toString().equals("null")) {
-											;// Ignore null values
+											//	The value was empty before the pack-in: it is restored as empty.
+											//	Before it was ignored and the column kept the value of the package
+											//;// Ignore null values
+											sqlC = new StringBuffer("UPDATE "
+													+ tableName
+													+ " SET "
+													+ columnName
+													+ " = NULL"
+													+ " WHERE " + columnIDName
+													+ " = " + recordID);
 										} else {
 											sqlC = new StringBuffer("UPDATE "
 													+ tableName
@@ -345,10 +362,12 @@ public class PackRoll extends SvrProcess {
 										// 23-Binary, 24-Radio, 26-RowID,
 										// 32-Image not supported
 										;// ignore
-									// execute update
-									no = DB
-											.executeUpdate(sqlC.toString(),
-													null);
+									// execute update (only when a statement was built for this column)
+									if (sqlC != null) {
+										no = DB
+												.executeUpdate(sqlC.toString(),
+														null);
+									}
 
 									// Update uninstall field for column
 									sqlD = new StringBuffer(
