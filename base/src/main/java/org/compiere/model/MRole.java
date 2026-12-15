@@ -278,6 +278,28 @@ public final class MRole extends X_AD_Role
 			Env.getCtx().remove(ROLE_KEY);
 		}
 	}
+
+	/**
+	 * Evict every cached MRole entry of the given user (all roles). Call this
+	 * after an access record of the user changes (e.g. user org access).
+	 * If the role of the current session belongs to the user, it is reloaded
+	 * on its next use.
+	 * @param userId user whose access records changed
+	 */
+	public static void removeFromCacheByUser(int userId)
+	{
+		if (userId < 0) {
+			return;
+		}
+		String keySuffix = "_" + userId;
+		s_roles.keySet().removeIf(key -> key.endsWith(keySuffix));
+		//	Role of the current session
+		MRole defaultRole = getDefaultRole();
+		if (defaultRole != null
+			&& defaultRole.getAD_User_ID() == userId) {
+			Env.getCtx().remove(ROLE_KEY);
+		}
+	}
 	/** Log						*/ 
 	private static CLogger			s_log = CLogger.getCLogger(MRole.class);
 	
