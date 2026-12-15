@@ -237,6 +237,47 @@ public final class MRole extends X_AD_Role
 		String keyPrefix = roleId + "_";
 		s_roles.keySet().removeIf(key -> key.startsWith(keyPrefix));
 	}
+
+	/**
+	 * Evict the given role and every role that includes it (directly or
+	 * through other included roles) from the MRole cache. A role that includes
+	 * another one keeps the accesses of the included role merged in its own
+	 * cached entry, so it must be reloaded too. If the role of the current
+	 * session is one of them, it is reloaded on its next use.
+	 * Call this after a single access record of the role changes
+	 * (window, process, form, workflow access).
+	 * @param roleId role whose access records changed
+	 * @param trxName transaction used to read the included roles
+	 */
+	public static void removeFromCacheWithParentRoles(int roleId, String trxName)
+	{
+		if (roleId < 0) {
+			return;
+		}
+		Set<Integer> roleIds = new HashSet<Integer>();
+		List<Integer> pendingRoleIds = new ArrayList<Integer>();
+		pendingRoleIds.add(roleId);
+		while (!pendingRoleIds.isEmpty()) {
+			int currentRoleId = pendingRoleIds.remove(0);
+			if (!roleIds.add(currentRoleId)) {
+				continue;
+			}
+			int[] parentRoleIds = DB.getIDsEx(trxName,
+				"SELECT AD_Role_ID FROM AD_Role_Included WHERE Included_Role_ID = ?",
+				currentRoleId
+			);
+			for (int parentRoleId : parentRoleIds) {
+				pendingRoleIds.add(parentRoleId);
+			}
+		}
+		roleIds.forEach(MRole::removeFromCache);
+		//	Role of the current session
+		MRole defaultRole = getDefaultRole();
+		if (defaultRole != null
+			&& roleIds.contains(defaultRole.getAD_Role_ID())) {
+			Env.getCtx().remove(ROLE_KEY);
+		}
+	}
 	/** Log						*/ 
 	private static CLogger			s_log = CLogger.getCLogger(MRole.class);
 	
