@@ -2091,4 +2091,89 @@ public class X_C_Project extends PO implements I_C_Project, I_Persistent
     {
         return new KeyNamePair(get_ID(), getValue());
     }
+
+	/** ProgressType AD_Reference_ID=2000110 */
+	public static final int PROGRESSTYPE_AD_Reference_ID=2000110;
+	/** Delivered Amount = DA */
+	public static final String PROGRESSTYPE_DeliveredAmount = "DA";
+	/** Manual = MA */
+	public static final String PROGRESSTYPE_Manual = "MA";
+	/** Set Progress Type.
+		@param ProgressType 
+		How the progress percentage of the project is calculated
+	  */
+	public void setProgressType (String ProgressType)
+	{
+
+		set_Value (COLUMNNAME_ProgressType, ProgressType);
+	}
+
+	/** Get Progress Type.
+		@return How the progress percentage of the project is calculated
+	  */
+	public String getProgressType () 
+	{
+		return (String)get_Value(COLUMNNAME_ProgressType);
+	}
+
+	/** Set Progress %.
+		@param ProgressPercent 
+		Progress percentage of the project
+	  */
+	public void setProgressPercent (BigDecimal ProgressPercent)
+	{
+		set_Value (COLUMNNAME_ProgressPercent, ProgressPercent);
+	}
+
+	/** Get Progress %.
+		@return Progress percentage of the project
+	  */
+	public BigDecimal getProgressPercent () 
+	{
+		BigDecimal bd = (BigDecimal)get_Value(COLUMNNAME_ProgressPercent);
+		if (bd == null)
+			 return Env.ZERO;
+		return bd;
+	}
+
+	/** Set Shipped Amount.
+		@param ShippedAmt 
+		Amount shipped to the customer by shipments less customer returns
+	  */
+	public void setShippedAmt (BigDecimal ShippedAmt)
+	{
+		set_Value (COLUMNNAME_ShippedAmt, ShippedAmt);
+	}
+
+	/** Get Shipped Amount.
+		@return Amount shipped to the customer by shipments less customer returns
+	  */
+	public BigDecimal getShippedAmt () 
+	{
+		BigDecimal bd = (BigDecimal)get_Value(COLUMNNAME_ShippedAmt);
+		if (bd == null)
+			 return Env.ZERO;
+		return bd;
+	}
+
+	/** Set Shipped Quantity.
+		@param ShippedQty 
+		Quantity shipped to the customer by shipments less customer returns
+	  */
+	public void setShippedQty (BigDecimal ShippedQty)
+	{
+		set_Value (COLUMNNAME_ShippedQty, ShippedQty);
+	}
+
+	/** Get Shipped Quantity.
+		@return Quantity shipped to the customer by shipments less customer returns
+	  */
+	public BigDecimal getShippedQty () 
+	{
+		BigDecimal bd = (BigDecimal)get_Value(COLUMNNAME_ShippedQty);
+		if (bd == null)
+			 return Env.ZERO;
+		return bd;
+	}
+
 }
