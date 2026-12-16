@@ -2089,4 +2089,45 @@ public class X_C_ProjectLine extends PO implements I_C_ProjectLine, I_Persistent
 			 return 0;
 		return ii.intValue();
 	}
+
+	/** Set Shipped Amount.
+		@param ShippedAmt 
+		Amount shipped to the customer by shipments less customer returns
+	  */
+	public void setShippedAmt (BigDecimal ShippedAmt)
+	{
+		set_Value (COLUMNNAME_ShippedAmt, ShippedAmt);
+	}
+
+	/** Get Shipped Amount.
+		@return Amount shipped to the customer by shipments less customer returns
+	  */
+	public BigDecimal getShippedAmt () 
+	{
+		BigDecimal bd = (BigDecimal)get_Value(COLUMNNAME_ShippedAmt);
+		if (bd == null)
+			 return Env.ZERO;
+		return bd;
+	}
+
+	/** Set Shipped Quantity.
+		@param ShippedQty 
+		Quantity shipped to the customer by shipments less customer returns
+	  */
+	public void setShippedQty (BigDecimal ShippedQty)
+	{
+		set_Value (COLUMNNAME_ShippedQty, ShippedQty);
+	}
+
+	/** Get Shipped Quantity.
+		@return Quantity shipped to the customer by shipments less customer returns
+	  */
+	public BigDecimal getShippedQty () 
+	{
+		BigDecimal bd = (BigDecimal)get_Value(COLUMNNAME_ShippedQty);
+		if (bd == null)
+			 return Env.ZERO;
+		return bd;
+	}
+
 }
