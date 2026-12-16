@@ -42,6 +42,10 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 	public static final String PARAMETER_ONLY_MISSING = "OnlyMissing";
 	/**	Inconsistency type of a column that does not exist in the database	*/
 	private static final String INCONSISTENCY_NOT_EXISTS = "NE";
+	/**	View registered in the dictionary that does not exist in the database	*/
+	private static final String ELEMENT_VIEW = "VW";
+	/**	View column registered in the dictionary that does not exist in the database view	*/
+	private static final String ELEMENT_VIEW_COLUMN = "VC";
 
 	private boolean onlyMissing = false;
 
@@ -164,9 +168,33 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 
 		}).onFailure(throwable -> addLog(throwable.getLocalizedMessage()));
 
+		//	Views can not be synchronized (the view definition is SQL): their differences are only listed,
+		//	so the view or its dictionary columns can be fixed before a window, browser or report fails
+		AtomicInteger totalViewDifferenceCount = new AtomicInteger(0);
+		sql = "SELECT di.DB_ElementType, di.DB_ElementName, t.TableName " +
+			"FROM DictionaryInconsistency di " +
+			"LEFT JOIN AD_Column c ON (di.DB_ElementType = '" + ELEMENT_VIEW_COLUMN + "' AND c.AD_Column_ID = di.DB_Element_ID) " +
+			"LEFT JOIN AD_Table t ON (t.AD_Table_ID = c.AD_Table_ID) " +
+			"WHERE di.DB_ElementType IN ('" + ELEMENT_VIEW + "', '" + ELEMENT_VIEW_COLUMN + "') " +
+			"ORDER BY COALESCE(t.TableName, di.DB_ElementName), di.DB_ElementType DESC, di.DB_ElementName"
+		;
+		DB.runResultSet(get_TrxName(), sql, null, resultSet -> {
+			while (resultSet.next()) {
+				String elementType = resultSet.getString(1);
+				String elementName = resultSet.getString(2);
+				totalViewDifferenceCount.getAndIncrement();
+				if (ELEMENT_VIEW.equals(elementType)) {
+					addLog("@Error@ @IsView@ " + elementName + ": the view does not exist in the database (not synchronized)");
+				} else {
+					addLog("@Error@ @IsView@ " + resultSet.getString(3) + "." + elementName + ": the column does not exist in the view (not synchronized)");
+				}
+			}
+		}).onFailure(throwable -> addLog(throwable.getLocalizedMessage()));
+
 		return "@AD_Table_ID@: " + synchronizedTables.get() + " | @AD_Table_ID@ @Error@ " + totalTableErrorCount.get()
 			+ " | @AD_Column_ID@: " + totalDifferentColumnCount.get() + " | @AD_Column_ID@ @Error@ " + totalColumnErrorCount.get()
 			+ (onlyMissing ? " | " + totalSkippedCount.get() + " differences listed, not synchronized" : "")
+			+ (totalViewDifferenceCount.get() > 0 ? " | @IsView@ @Error@ " + totalViewDifferenceCount.get() + " (listed, not synchronized)" : "")
 		;
 	}
 }
