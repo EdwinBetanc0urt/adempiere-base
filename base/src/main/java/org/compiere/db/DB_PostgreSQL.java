@@ -29,6 +29,7 @@ import org.compiere.model.PO;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
 import org.compiere.util.DisplayType;
+import org.compiere.util.Language;
 import org.compiere.util.Ini;
 
 import javax.naming.Context;
@@ -407,12 +408,28 @@ public class DB_PostgreSQL implements AdempiereDatabase
 	 *
 	 *  @return TRIM(TO_CHAR(columnName,'999G999G999G990D00','NLS_NUMERIC_CHARACTERS='',.'''))
 	 *      or TRIM(TO_CHAR(columnName,'TM9')) depending on DisplayType and Language
+	 *
+	 *  PostgreSQL: Date with the language date pattern (e.g. DD/MM/YYYY),
+	 *      DateTime: date pattern plus HH24:MI:SS, Time: HH24:MI:SS,
+	 *      Amount, CostPrice and Quantity: grouped with 2 to 12 decimals, Number: grouped with 1 to 12 decimals
+	 *      (as DisplayType.getNumberFormat), otherwise CAST(columnName AS Text).
+	 *      The separators are explicit in the patterns (and swapped for languages
+	 *      with decimal comma) because the PostgreSQL G/D pattern characters depend
+	 *      on the server lc_numeric, not on the user language.
 	 *  @see DisplayType
 	 *  @see org.compiere.util.Env
 	 *
 	 **/
 	public String TO_CHAR (String columnName, int displayType, String AD_Language)
 	{
+		//	Date, DateTime and Time
+		if (DisplayType.isDate(displayType)) {
+			return getDateToChar(columnName, displayType, AD_Language);
+		}
+		//	Amount, CostPrice, Quantity and Number
+		if (DisplayType.isNumeric(displayType) && displayType != DisplayType.Integer) {
+			return getNumberToChar(columnName, displayType, AD_Language);
+		}
 		StringBuffer retValue = new StringBuffer("CAST (");
 		retValue.append(columnName);
 		retValue.append(" AS Text)");
@@ -438,6 +455,73 @@ public class DB_PostgreSQL implements AdempiereDatabase
 		//*/
 		return retValue.toString();
 	}   //  TO_CHAR
+
+	/**
+	 * Get SQL for a formatted number column, with the same fraction digits as DisplayType.getNumberFormat:
+	 * Amount, CostPrice and Quantity at least 2, Number at least 1, up to 12 (FM drops the optional trailing zeros)
+	 * @param columnName the column name in the SQL
+	 * @param displayType numeric display type
+	 * @param AD_Language language used to get the decimal separator
+	 * @return TO_CHAR(columnName, 'pattern'), with swapped separators for decimal comma languages
+	 */
+	private String getNumberToChar(String columnName, int displayType, String AD_Language) {
+		final int minimumFractionDigits = displayType == DisplayType.Number ? 1 : 2;
+		String numberValue = "TO_CHAR(" + columnName + ",'" + getNumberPattern(minimumFractionDigits) + "')";
+		if (!Language.getLanguage(AD_Language).isDecimalPoint()) {
+			//	swap group and decimal separators (e.g. 1.234,50)
+			numberValue = "TRANSLATE(" + numberValue + ",',.','.,')";
+		}
+		return numberValue;
+	}	//	getNumberToChar
+
+	/**	Integer digits of a formatted number, as DisplayType MAX_DIGITS	*/
+	private static final int NUMBER_MAX_INTEGER_DIGITS = 28;
+	/**	Fraction digits of a formatted number, as DisplayType MAX_FRACTION	*/
+	private static final int NUMBER_MAX_FRACTION_DIGITS = 12;
+
+	/**
+	 * Get PostgreSQL TO_CHAR pattern for a grouped number with explicit separators,
+	 * e.g. FM9,999,...,990.009999999999 for 2 minimum fraction digits
+	 * @param minimumFractionDigits fraction digits always shown
+	 * @return pattern
+	 */
+	private String getNumberPattern(int minimumFractionDigits) {
+		StringBuilder integerPattern = new StringBuilder();
+		for (int digit = 1; digit <= NUMBER_MAX_INTEGER_DIGITS; digit++) {
+			if (digit > 1 && (digit - 1) % 3 == 0) {
+				integerPattern.insert(0, ',');
+			}
+			//	last integer digit is always shown (0.50 instead of .50)
+			integerPattern.insert(0, digit == 1 ? '0' : '9');
+		}
+		StringBuilder fractionPattern = new StringBuilder();
+		for (int digit = 1; digit <= NUMBER_MAX_FRACTION_DIGITS; digit++) {
+			fractionPattern.append(digit <= minimumFractionDigits ? '0' : '9');
+		}
+		return "FM" + integerPattern + "." + fractionPattern;
+	}	//	getNumberPattern
+
+	/**
+	 * Get SQL for a formatted date, date time or time column
+	 * @param columnName the column name in the SQL
+	 * @param displayType Date, DateTime or Time display type
+	 * @param AD_Language language used to get the date pattern
+	 * @return TO_CHAR(columnName, 'pattern')
+	 */
+	private String getDateToChar(String columnName, int displayType, String AD_Language) {
+		final String timePattern = "HH24:MI:SS";
+		String pattern;
+		if (displayType == DisplayType.Time) {
+			pattern = timePattern;
+		} else {
+			//	Language date pattern always has leading zeros and 4 digit year (e.g. DD/MM/YYYY)
+			pattern = Language.getLanguage(AD_Language).getDBdatePattern();
+			if (displayType == DisplayType.DateTime) {
+				pattern = pattern + " " + timePattern;
+			}
+		}
+		return "TO_CHAR(" + columnName + ",'" + pattern + "')";
+	}	//	getDateToChar
 
 	/**
 	 * 	Return number as string for INSERT statements with correct precision

@@ -997,13 +997,25 @@ public class MOrderLine extends X_C_OrderLine implements IDocumentLine
 					}
 				}
 				if(!getParent().isReturnOrder()) {
-					// Keep the list price entered by the user, otherwise take it from the price list
+					// Keep the list price entered by the user, otherwise take it from the price list.
+					// On existing records the list price is only refreshed when a factor the price list
+					// depends on changes (product, quantity for vendor breaks, date for the version, partner);
+					// the line UOM does not affect it (MProductPricing always returns the product UOM price).
 					BigDecimal clientPriceList = Optional.ofNullable(getPriceList()).orElse(Env.ZERO);
+					boolean isPriceListFactorChanged = is_ValueChanged(COLUMNNAME_M_Product_ID)
+						|| is_ValueChanged(COLUMNNAME_QtyEntered)
+						|| is_ValueChanged(COLUMNNAME_QtyOrdered)
+						|| is_ValueChanged(COLUMNNAME_DateOrdered)
+						|| is_ValueChanged(COLUMNNAME_C_BPartner_ID);
 					boolean isManualPriceList = newRecord
 						? clientPriceList.signum() != 0
-						: is_ValueChanged(COLUMNNAME_PriceList);
-					if (!isManualPriceList) {
-						setPriceList(m_productPrice.getPriceList());
+						: is_ValueChanged(COLUMNNAME_PriceList) || !isPriceListFactorChanged;
+					// A zero list price from the price list (or vendor break) does not overwrite the line value,
+					// except when the product changes (the previous product's list price must not be kept)
+					BigDecimal priceListFromPricing = Optional.ofNullable(m_productPrice.getPriceList()).orElse(Env.ZERO);
+					boolean isProductChanged = !newRecord && is_ValueChanged(COLUMNNAME_M_Product_ID);
+					if (!isManualPriceList && (priceListFromPricing.signum() != 0 || isProductChanged)) {
+						setPriceList(priceListFromPricing);
 					}
 					setPriceLimit(m_productPrice.getPriceLimit());
 					MProduct product = MProduct.get(getCtx(), getM_Product_ID());

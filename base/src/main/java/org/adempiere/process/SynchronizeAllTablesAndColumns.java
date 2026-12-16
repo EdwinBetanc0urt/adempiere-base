@@ -64,6 +64,56 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 		super.prepare();
 	}
 
+	/**	Some table or column failed to synchronize (the process continues with the next ones)	*/
+	private boolean hasErrors = false;
+	/**	Quantity of tables and columns that failed	*/
+	private int failedCount = 0;
+
+	/**
+	 * Synchronize a table. An error does not stop the process: it is returned as a message with "Error" so the caller logs it
+	 * @param table
+	 * @param conn
+	 * @return message of the synchronization or of the error
+	 */
+	private String syncTable(MTable table, Connection conn) {
+		try {
+			return table.syncDatabase(conn, isOnlyReport());
+		} catch (Exception e) {
+			return failed(e);
+		}
+	}
+
+	/**
+	 * Synchronize a column. An error does not stop the process: it is returned as a message with "Error" so the caller logs it
+	 * @param column
+	 * @param conn
+	 * @return message of the synchronization or of the error
+	 */
+	private String syncColumn(MColumn column, Connection conn) {
+		try {
+			return column.syncDatabase(conn, isOnlyReport());
+		} catch (Exception e) {
+			return failed(e);
+		}
+	}
+
+	private String failed(Exception e) {
+		failedCount++;
+		hasErrors = true;
+		//	Also in the terminal: the process log is only shown when the process ends
+		log.warning("Synchronize: " + e.getLocalizedMessage());
+		//	A failed statement leaves the transaction aborted (PostgreSQL); every successful sync is committed on its own
+		try {
+			Trx trx = Trx.get(get_TrxName(), false);
+			if (trx != null) {
+				trx.rollback();
+			}
+		} catch (Exception ignored) {
+			//	Nothing else to do
+		}
+		return "Error: " + e.getLocalizedMessage();
+	}
+
 	@Override
 	protected String doIt() throws Exception
 	{
@@ -80,7 +130,8 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 		int columnCount = 0;
 		int columnChangedCount = 0;
 		Properties ctx = Env.getCtx();
-		boolean hasErrors = false;
+		hasErrors = false;
+		failedCount = 0;
 		
 		int ad_table_id = getTableId();
 		int ad_column_id = getColumnId();
@@ -96,7 +147,7 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 			//  Can't change the content of AD_Table and AD_Column and
 			//  also change their structure.  Change the structure first.
 			MTable table = new MTable(ctx, MTable.Table_ID, null);
-			syncMessage = table.syncDatabase(conn, isOnlyReport());
+			syncMessage = syncTable(table, conn);
 			if (!syncMessage.equals("") && !MColumn.MSG_NoSQLNOChangesMade.equals(syncMessage))
 			{
 				addLog(table.getTableName() + ": " + syncMessage);
@@ -105,7 +156,7 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 			tableCount++;
 	
 			table = new MTable(ctx, MColumn.Table_ID, null);
-			syncMessage = table.syncDatabase(conn, isOnlyReport());
+			syncMessage = syncTable(table, conn);
 			if (!syncMessage.equals("") && !MColumn.MSG_NoSQLNOChangesMade.equals(syncMessage))
 			{
 				if (syncMessage.contains("Error"))
@@ -132,7 +183,7 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 			for (int i=0; i < ids.length; i++)
 			{
 				MColumn column = MColumn.get(getCtx(), ids[i]);
-				syncMessage = column.syncDatabase(conn, isOnlyReport());
+				syncMessage = syncColumn(column, conn);
 				if (!syncMessage.equals("") && !MColumn.MSG_NoSQLNOChangesMade.equals(syncMessage)) 
 				{
 					if (syncMessage.contains("Error"))
@@ -173,7 +224,7 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 		
 		for (MTable table : tables)
 		{
-			syncMessage = table.syncDatabase(conn, isOnlyReport());
+			syncMessage = syncTable(table, conn);
 			
 			if (!syncMessage.equals("") && !MColumn.MSG_NoSQLNOChangesMade.equals(syncMessage))
 			{
@@ -237,7 +288,7 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 				//continue;
 			}
 			
-			syncMessage = column.syncDatabase(conn, isOnlyReport());
+			syncMessage = syncColumn(column, conn);
 			if (!syncMessage.equals("") && !MColumn.MSG_NoSQLNOChangesMade.equals(syncMessage) && !MColumn.MSG_CannotSyncView.equals(syncMessage))
 			{
 				if (syncMessage.contains("Error"))
@@ -254,6 +305,9 @@ public class SynchronizeAllTablesAndColumns extends SynchronizeAllTablesAndColum
 		
 		String returnMessage = Msg.parseTranslation(getCtx(), "@AD_Table_ID@: " + tableChangedCount + "/" + tableCount 
 				+ " @AD_Column_ID@: " + columnChangedCount + "/" + columnCount);
+		if (failedCount > 0) {
+			returnMessage += " @Error@: " + failedCount;
+		}
 		
 		if (tableChangedCount + columnChangedCount == 0)
 		{

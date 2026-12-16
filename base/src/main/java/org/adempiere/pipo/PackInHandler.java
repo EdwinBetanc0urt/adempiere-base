@@ -607,7 +607,7 @@ public class PackInHandler extends DefaultHandler {
     						try {
     							column.syncDatabase();
     						} catch(Exception ex) {
-    							log.warning("SyncDatabase Error: " + e.getElementValue() + " - " + ex.getLocalizedMessage());
+    							log.warning("SyncDatabase Error: " + column.getAD_Table().getTableName() + "." + column.getColumnName() + " - " + ex.getLocalizedMessage());
     						}
     					}
     				}
