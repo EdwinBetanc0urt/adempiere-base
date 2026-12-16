@@ -20,6 +20,7 @@ import org.adempiere.core.domains.models.*;
 import org.compiere.util.CCache;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
+import org.compiere.util.Msg;
 import org.compiere.util.Util;
 import org.eevolution.model.MProjectMember;
 
@@ -632,6 +633,42 @@ public class MProject extends X_C_Project
 		
 		if (is_ValueChanged(COLUMNNAME_C_ProjectCategory_ID))
 			setProjectCategory(getC_ProjectCategory().getProjectCategory());
+
+		//	Progress Type is inherited from the Project Type and is not changed by itself
+		if (!newRecord && is_ValueChanged(COLUMNNAME_ProgressType) && !is_ValueChanged(COLUMNNAME_C_ProjectType_ID)) {
+			log.saveError("Error", Msg.parseTranslation(getCtx(), "@ProgressType@ @from@ @C_ProjectType_ID@"));
+			return false;
+		}
+		if (newRecord || is_ValueChanged(COLUMNNAME_C_ProjectType_ID)) {
+			int projectTypeId = get_ValueAsInt(COLUMNNAME_C_ProjectType_ID);
+			if (projectTypeId > 0) {
+				MProjectType projectType = new MProjectType(getCtx(), projectTypeId, get_TrxName());
+				if (!Util.isEmpty(projectType.getProgressType(), true))
+					setProgressType(projectType.getProgressType());
+			}
+		}
+		if (Util.isEmpty(getProgressType(), true))
+			setProgressType(PROGRESSTYPE_DeliveredAmount);
+		//	Only the manual progress is entered by the user, any other type is calculated
+		if (PROGRESSTYPE_Manual.equals(getProgressType())) {
+			if (getProgressPercent().signum() < 0 || getProgressPercent().compareTo(Env.ONEHUNDRED) > 0) {
+				log.saveError("Error", Msg.parseTranslation(getCtx(), "@ProgressPercent@ 0 - 100"));
+				return false;
+			}
+		} else {
+			BigDecimal calculatedProgressPercent = MProjectProgress.getCalculatedProgressPercent(this);
+			if (newRecord || is_ValueChanged(COLUMNNAME_ProgressType)
+					|| (!is_ValueChanged(COLUMNNAME_ProgressPercent)
+						&& (is_ValueChanged(COLUMNNAME_ShippedAmt) || is_ValueChanged(COLUMNNAME_OrderedAmt)))) {
+				setProgressPercent(calculatedProgressPercent);
+			} else if (is_ValueChanged(COLUMNNAME_ProgressPercent)
+					&& getProgressPercent().compareTo(calculatedProgressPercent) != 0) {
+				//	A calculated progress is only changed by the values it is calculated from
+				log.saveError("Error", Msg.parseTranslation(getCtx(), "@ProgressPercent@ " + getProgressPercent()
+					+ " <> " + calculatedProgressPercent + " (@ProgressType@: @ShippedAmt@ / @OrderedAmt@)"));
+				return false;
+			}
+		}
 		
 		return true;
 	}	//	beforeSave
@@ -673,8 +710,28 @@ public class MProject extends X_C_Project
 				projectProduct.saveEx();
 			}
 		}
+		//	Progress history when the progress percentage or the way to calculate it changes
+		if (success && !newRecord
+			&& (is_ValueChanged(COLUMNNAME_ProgressType)
+				|| is_ValueChanged(COLUMNNAME_ProgressPercent)
+				|| is_ValueChanged(COLUMNNAME_C_ProjectType_ID)))
+			createProgressIfChanged(getCtx(), getC_Project_ID(), get_TrxName());
 		return success;
 	}	//	afterSave
+
+	/**
+	 * 	Add a progress history record of the project when any total or progress percentage changed.
+	 * 	The project is read again because the header totals are updated by SQL.
+	 *	@param ctx context
+	 *	@param projectId project
+	 *	@param trxName transaction
+	 */
+	public static void createProgressIfChanged(Properties ctx, int projectId, String trxName)
+	{
+		if (projectId <= 0)
+			return;
+		MProjectProgress.createIfChanged(new MProject(ctx, projectId, trxName));
+	}	//	createProgressIfChanged
 
 	/**
 	 * 	Before Delete
