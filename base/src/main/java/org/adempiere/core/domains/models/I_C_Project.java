@@ -1264,4 +1264,57 @@ public interface I_C_Project
 	  * Search key for the record in the format required - must be unique
 	  */
 	public String getValue();
+
+    /** Column name ProgressType */
+    public static final String COLUMNNAME_ProgressType = "ProgressType";
+
+	/** Set Progress Type.
+	  * How the progress percentage of the project is calculated
+	  */
+	public void setProgressType (String ProgressType);
+
+	/** Get Progress Type.
+	  * How the progress percentage of the project is calculated
+	  */
+	public String getProgressType();
+
+    /** Column name ProgressPercent */
+    public static final String COLUMNNAME_ProgressPercent = "ProgressPercent";
+
+	/** Set Progress %.
+	  * Progress percentage of the project
+	  */
+	public void setProgressPercent (BigDecimal ProgressPercent);
+
+	/** Get Progress %.
+	  * Progress percentage of the project
+	  */
+	public BigDecimal getProgressPercent();
+
+    /** Column name ShippedAmt */
+    public static final String COLUMNNAME_ShippedAmt = "ShippedAmt";
+
+	/** Set Shipped Amount.
+	  * Amount shipped to the customer by shipments less customer returns
+	  */
+	public void setShippedAmt (BigDecimal ShippedAmt);
+
+	/** Get Shipped Amount.
+	  * Amount shipped to the customer by shipments less customer returns
+	  */
+	public BigDecimal getShippedAmt();
+
+    /** Column name ShippedQty */
+    public static final String COLUMNNAME_ShippedQty = "ShippedQty";
+
+	/** Set Shipped Quantity.
+	  * Quantity shipped to the customer by shipments less customer returns
+	  */
+	public void setShippedQty (BigDecimal ShippedQty);
+
+	/** Get Shipped Quantity.
+	  * Quantity shipped to the customer by shipments less customer returns
+	  */
+	public BigDecimal getShippedQty();
+
 }
