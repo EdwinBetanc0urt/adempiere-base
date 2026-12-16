@@ -275,4 +275,29 @@ public class X_C_ProjectType extends PO implements I_C_ProjectType, I_Persistent
 	{
 		return (String)get_Value(COLUMNNAME_UUID);
 	}
+
+	/** ProgressType AD_Reference_ID=2000110 */
+	public static final int PROGRESSTYPE_AD_Reference_ID=2000110;
+	/** Delivered Amount = DA */
+	public static final String PROGRESSTYPE_DeliveredAmount = "DA";
+	/** Manual = MA */
+	public static final String PROGRESSTYPE_Manual = "MA";
+	/** Set Progress Type.
+		@param ProgressType 
+		How the progress percentage of the project is calculated
+	  */
+	public void setProgressType (String ProgressType)
+	{
+
+		set_Value (COLUMNNAME_ProgressType, ProgressType);
+	}
+
+	/** Get Progress Type.
+		@return How the progress percentage of the project is calculated
+	  */
+	public String getProgressType () 
+	{
+		return (String)get_Value(COLUMNNAME_ProgressType);
+	}
+
 }
