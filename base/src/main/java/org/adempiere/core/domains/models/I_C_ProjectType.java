@@ -229,4 +229,18 @@ public interface I_C_ProjectType
 	  * Immutable Universally Unique Identifier
 	  */
 	public String getUUID();
+
+    /** Column name ProgressType */
+    public static final String COLUMNNAME_ProgressType = "ProgressType";
+
+	/** Set Progress Type.
+	  * How the progress percentage of the project is calculated
+	  */
+	public void setProgressType (String ProgressType);
+
+	/** Get Progress Type.
+	  * How the progress percentage of the project is calculated
+	  */
+	public String getProgressType();
+
 }

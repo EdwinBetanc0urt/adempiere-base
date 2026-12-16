@@ -605,4 +605,28 @@ public class X_C_RevenueRecognition_Run extends PO implements I_C_RevenueRecogni
 	{
 		return (String)get_Value(COLUMNNAME_UUID);
 	}
+
+	/** Set Project Progress.
+		@param C_ProjectProgress_ID 
+		Project progress record used by the percentage of completion recognition
+	  */
+	public void setC_ProjectProgress_ID (int C_ProjectProgress_ID)
+	{
+		if (C_ProjectProgress_ID < 1) 
+			set_ValueNoCheck (COLUMNNAME_C_ProjectProgress_ID, null);
+		else 
+			set_ValueNoCheck (COLUMNNAME_C_ProjectProgress_ID, Integer.valueOf(C_ProjectProgress_ID));
+	}
+
+	/** Get Project Progress.
+		@return Project progress record used by the percentage of completion recognition
+	  */
+	public int getC_ProjectProgress_ID () 
+	{
+		Integer ii = (Integer)get_Value(COLUMNNAME_C_ProjectProgress_ID);
+		if (ii == null)
+			 return 0;
+		return ii.intValue();
+	}
+
 }
