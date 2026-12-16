@@ -1122,6 +1122,8 @@ public class MSequence extends X_AD_Sequence
 			+ "FROM AD_Table t"
 			+ " INNER JOIN AD_Column c ON (t.AD_Table_ID=c.AD_Table_ID) "
 			+ "WHERE t.TableName='" + tableName + "'"
+			//	A view does not use its table sequence: never compute MAX(<View>_ID) over it
+			+ " AND t.IsView='N'"
 			+ " AND c.ColumnName='" + tableName + "_ID'");
 		if (AD_Column_ID <= 0)
 			return false;

@@ -207,6 +207,10 @@ public class SequenceCheck extends SvrProcess
 		s_log.info("IDRangeEnd = " + IDRangeEnd);
 		//
 		String whereClause = "IsTableID = 'Y'";
+		//	A view does not use its table sequence: skip it, so the validation does not compute
+		//	SELECT MAX(<View>_ID) over the whole view (slow report views, or broken ones)
+		whereClause += " AND NOT EXISTS (SELECT 1 FROM AD_Table t"
+			+ " WHERE UPPER(t.TableName) = UPPER(AD_Sequence.Name) AND t.IsView = 'Y')";
 		if (onlyADSequence) {
 			whereClause += " AND AD_Sequence_ID = 16"; // HARDCODED: AD_Sequence  #284
 		}
