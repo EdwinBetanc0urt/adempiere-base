@@ -166,4 +166,34 @@ public class MColumnAccess extends X_AD_Column_Access
 		return m_columnName;
 	}	//	getColumnName
 
+	/**
+	 * 	After Save: drop the cached role (and the roles that include it), so
+	 * 	the next load of the role reads the changed access
+	 *	@param newRecord new
+	 *	@param success success
+	 *	@return success
+	 */
+	@Override
+	protected boolean afterSave(boolean newRecord, boolean success)
+	{
+		if (success) {
+			MRole.removeFromCacheWithParentRoles(getAD_Role_ID(), get_TrxName());
+		}
+		return success;
+	}	//	afterSave
+
+	/**
+	 * 	After Delete: drop the cached role (and the roles that include it)
+	 *	@param success success
+	 *	@return success
+	 */
+	@Override
+	protected boolean afterDelete(boolean success)
+	{
+		if (success) {
+			MRole.removeFromCacheWithParentRoles(getAD_Role_ID(), get_TrxName());
+		}
+		return success;
+	}	//	afterDelete
+
 }	//	MColumnAccess
