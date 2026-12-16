@@ -26,6 +26,7 @@ import org.compiere.process.DocumentEngine;
 import org.compiere.process.DocumentReversalEnabled;
 import org.compiere.recognition.support.AccrualRecognition;
 import org.compiere.recognition.support.IRecognitionRevenue;
+import org.compiere.recognition.support.PercentageOfCompletionRecognition;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
 import org.compiere.util.Msg;
@@ -209,6 +210,8 @@ public class MRevenueRecognitionRun extends X_C_RevenueRecognition_Run implement
 		IRecognitionRevenue recognitionEngine = null;
 		if(recognition.getRecognitionType().equals(MRevenueRecognition.RECOGNITIONTYPE_Accrual)) {
 			recognitionEngine = new AccrualRecognition();
+		} else if(recognition.getRecognitionType().equals(MRevenueRecognition.RECOGNITIONTYPE_PercentageOfCompletion)) {
+			recognitionEngine = new PercentageOfCompletionRecognition();
 		} else {
 			throw new AdempiereException("@RecognitionType@ Unimplemented");
 		}
