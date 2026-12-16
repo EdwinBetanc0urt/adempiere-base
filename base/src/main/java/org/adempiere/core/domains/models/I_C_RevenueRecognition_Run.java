@@ -384,4 +384,18 @@ public interface I_C_RevenueRecognition_Run
 	  * Immutable Universally Unique Identifier
 	  */
 	public String getUUID();
+
+    /** Column name C_ProjectProgress_ID */
+    public static final String COLUMNNAME_C_ProjectProgress_ID = "C_ProjectProgress_ID";
+
+	/** Set Project Progress.
+	  * Project progress record used by the percentage of completion recognition
+	  */
+	public void setC_ProjectProgress_ID (int C_ProjectProgress_ID);
+
+	/** Get Project Progress.
+	  * Project progress record used by the percentage of completion recognition
+	  */
+	public int getC_ProjectProgress_ID();
+
 }
