@@ -2445,13 +2445,16 @@ public class MInvoice extends X_C_Invoice implements DocAction , DocumentReversa
 		//	Refresh project line summarization for linked project lines (#2843)
 		//	The invoice is still not DocStatus CO/CL in the DB at this point, so its own lines
 		//	are added on top of the SQL aggregation instead of being found by it.
+		//	Only lines with the same product of their project line are counted; credit memos subtract
 		Map<Integer, BigDecimal[]> projectLineAmtQty = new HashMap<Integer, BigDecimal[]>();
+		BigDecimal projectSign = isCreditMemo() ? Env.ONE.negate() : Env.ONE;
 		for (MInvoiceLine invoiceLine : getLines()) {
 			int projectLineId = invoiceLine.get_ValueAsInt("C_ProjectLine_ID");
-			if (projectLineId > 0) {
+			if (projectLineId > 0
+					&& MProjectLine.isProductMatch(projectLineId, invoiceLine.getM_Product_ID(), get_TrxName())) {
 				BigDecimal[] amtQty = projectLineAmtQty.computeIfAbsent(projectLineId, id -> new BigDecimal[] { Env.ZERO, Env.ZERO });
-				amtQty[0] = amtQty[0].add(invoiceLine.getLineNetAmt());
-				amtQty[1] = amtQty[1].add(invoiceLine.getQtyInvoiced());
+				amtQty[0] = amtQty[0].add(invoiceLine.getLineNetAmt().multiply(projectSign));
+				amtQty[1] = amtQty[1].add(invoiceLine.getQtyInvoiced().multiply(projectSign));
 			}
 		}
 		MProjectLine.recalculateProjectLines(getCtx(), projectLineAmtQty, get_TrxName(), Table_Name, isSOTrx());

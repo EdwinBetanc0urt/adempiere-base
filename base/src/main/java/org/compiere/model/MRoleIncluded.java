@@ -68,8 +68,29 @@ public class MRoleIncluded extends X_AD_Role_Included
 				throw new AdempiereException("Loop has detected "+roles);
 			}
 		}
+		//	Drop the cached role that includes the other one (and its own parents),
+		//	it keeps the accesses of its included roles merged
+		MRole.removeFromCacheWithParentRoles(getAD_Role_ID(), get_TrxName());
+		if (!newRecord && is_ValueChanged(COLUMNNAME_AD_Role_ID)) {
+			int oldRoleId = get_ValueOldAsInt(COLUMNNAME_AD_Role_ID);
+			MRole.removeFromCacheWithParentRoles(oldRoleId, get_TrxName());
+		}
 		//
 		return true;
+	}
+
+	/**
+	 * 	After Delete: drop the cached role that included the other one
+	 *	@param success success
+	 *	@return success
+	 */
+	@Override
+	protected boolean afterDelete(boolean success)
+	{
+		if (success) {
+			MRole.removeFromCacheWithParentRoles(getAD_Role_ID(), get_TrxName());
+		}
+		return success;
 	}
 
 	/**
