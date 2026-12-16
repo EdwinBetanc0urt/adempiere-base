@@ -474,6 +474,7 @@ public class MProjectLine extends X_C_ProjectLine
 				+ " InvoicedAmt,InvoicedQty,"
 				+ " OrderedAmt,QtyOrdered,"
 				+ " DeliveredAmt,QtyDelivered,"
+				+ " ShippedAmt,ShippedQty,"
 				+ " CostPlannedAmt,"
 				+ " CostOrderedAmt,CostOrderedQty,"
 				+ " CostInvoicedAmt,CostInvoicedQty,"
@@ -485,6 +486,7 @@ public class MProjectLine extends X_C_ProjectLine
 				+ " COALESCE(SUM(pl.InvoicedAmt),0),COALESCE(SUM(pl.InvoicedQty),0),"
 				+ " COALESCE(SUM(pl.OrderedAmt),0),COALESCE(SUM(pl.QtyOrdered),0),"
 				+ " COALESCE(SUM(pl.DeliveredAmt),0),COALESCE(SUM(pl.QtyDelivered),0),"
+				+ " COALESCE(SUM(pl.ShippedAmt),0),COALESCE(SUM(pl.ShippedQty),0),"
 				+ " COALESCE(SUM(pl.CostPlannedAmt),0),"
 				+ " COALESCE(SUM(pl.CostOrderedAmt),0),COALESCE(SUM(pl.CostOrderedQty),0),"
 				+ " COALESCE(SUM(pl.CostInvoicedAmt),0),COALESCE(SUM(pl.CostInvoicedQty),0),"
@@ -530,7 +532,9 @@ public class MProjectLine extends X_C_ProjectLine
 			if (no != 1)
 				log.log(Level.SEVERE, "updateHeader project task - #" + no);
 		}
-		/*onhate + globalqss BF 3060367*/		
+		/*onhate + globalqss BF 3060367*/
+		//	Keep the progress history of the project
+		MProject.createProgressIfChanged(getCtx(), getC_Project_ID(), get_TrxName());
 	} // updateHeader
 
 
@@ -549,6 +553,7 @@ public class MProjectLine extends X_C_ProjectLine
 		BigDecimal invoicedAmt = Env.ZERO, invoicedQty = Env.ZERO;
 		BigDecimal orderedAmt = Env.ZERO, qtyOrdered = Env.ZERO;
 		BigDecimal deliveredAmt = Env.ZERO, qtyDelivered = Env.ZERO;
+		BigDecimal shippedAmt = Env.ZERO, shippedQty = Env.ZERO;
 		BigDecimal costPlannedAmt = Env.ZERO;
 		BigDecimal costOrderedAmt = Env.ZERO, costOrderedQty = Env.ZERO;
 		BigDecimal costInvoicedAmt = Env.ZERO, costInvoicedQty = Env.ZERO;
@@ -570,6 +575,8 @@ public class MProjectLine extends X_C_ProjectLine
 			qtyOrdered = qtyOrdered.add(child.getQtyOrdered());
 			deliveredAmt = deliveredAmt.add(child.getDeliveredAmt());
 			qtyDelivered = qtyDelivered.add(child.getQtyDelivered());
+			shippedAmt = shippedAmt.add(child.getShippedAmt());
+			shippedQty = shippedQty.add(child.getShippedQty());
 			costPlannedAmt = costPlannedAmt.add(child.getCostPlannedAmt());
 			costOrderedAmt = costOrderedAmt.add(child.getCostOrderedAmt());
 			costOrderedQty = costOrderedQty.add(child.getCostOrderedQty());
@@ -593,6 +600,8 @@ public class MProjectLine extends X_C_ProjectLine
 		summaryLine.setQtyOrdered(qtyOrdered);
 		summaryLine.setDeliveredAmt(deliveredAmt);
 		summaryLine.setQtyDelivered(qtyDelivered);
+		summaryLine.setShippedAmt(shippedAmt);
+		summaryLine.setShippedQty(shippedQty);
 		summaryLine.setCostPlannedAmt(costPlannedAmt);
 		summaryLine.setCostOrderedAmt(costOrderedAmt);
 		summaryLine.setCostOrderedQty(costOrderedQty);
@@ -633,8 +642,9 @@ public class MProjectLine extends X_C_ProjectLine
 			else
 				recalculateCostInvoiced(newAmtQty);
 		} else if (MInOut.Table_Name.equals(tableName)) {
-			//	Sales shipment does not map to a column; the "delivered" goes through the Issue
-			if (!isSOTrx)
+			if (isSOTrx)
+				recalculateSalesShipped(newAmtQty);
+			else
 				recalculateCostReceived(newAmtQty);
 		} else if (MProjectIssue.Table_Name.equals(tableName)) {
 			recalculateIssue(newAmtQty);
@@ -645,8 +655,10 @@ public class MProjectLine extends X_C_ProjectLine
 	private void recalculateSalesOrdered(BigDecimal[] newAmtQty)
 	{
 		BigDecimal[] amtQty = getDocumentAmtQty(
-			"SELECT COALESCE(SUM(ol.LineNetAmt),0), COALESCE(SUM(ol.QtyOrdered),0) "
+			"SELECT COALESCE(SUM(" + SIGN_RETURN_ORDER + "*ol.LineNetAmt),0), COALESCE(SUM(" + SIGN_RETURN_ORDER + "*ol.QtyOrdered),0) "
 			+ "FROM " + MOrderLine.Table_Name + " ol JOIN " + MOrder.Table_Name + " o ON o.C_Order_ID=ol.C_Order_ID "
+			+ "JOIN C_DocType dt ON dt.C_DocType_ID=o.C_DocType_ID "
+			+ PRODUCT_MATCH_JOIN.replace("@alias@", "ol")
 			+ "WHERE ol.C_ProjectLine_ID=? AND o.IsSOTrx='Y' AND o.DocStatus IN ('CO','CL')", getC_ProjectLine_ID());
 		addAmtQty(amtQty, newAmtQty);
 		setOrderedAmt(amtQty[0]);
@@ -659,8 +671,10 @@ public class MProjectLine extends X_C_ProjectLine
 	private void recalculateCostOrdered(BigDecimal[] newAmtQty)
 	{
 		BigDecimal[] amtQty = getDocumentAmtQty(
-			"SELECT COALESCE(SUM(ol.LineNetAmt),0), COALESCE(SUM(ol.QtyOrdered),0) "
+			"SELECT COALESCE(SUM(" + SIGN_RETURN_ORDER + "*ol.LineNetAmt),0), COALESCE(SUM(" + SIGN_RETURN_ORDER + "*ol.QtyOrdered),0) "
 			+ "FROM " + MOrderLine.Table_Name + " ol JOIN " + MOrder.Table_Name + " o ON o.C_Order_ID=ol.C_Order_ID "
+			+ "JOIN C_DocType dt ON dt.C_DocType_ID=o.C_DocType_ID "
+			+ PRODUCT_MATCH_JOIN.replace("@alias@", "ol")
 			+ "WHERE ol.C_ProjectLine_ID=? AND o.IsSOTrx='N' AND o.DocStatus IN ('CO','CL')", getC_ProjectLine_ID());
 		addAmtQty(amtQty, newAmtQty);
 		setCostOrderedAmt(amtQty[0]);
@@ -671,8 +685,10 @@ public class MProjectLine extends X_C_ProjectLine
 	private void recalculateSalesInvoiced(BigDecimal[] newAmtQty)
 	{
 		BigDecimal[] amtQty = getDocumentAmtQty(
-			"SELECT COALESCE(SUM(il.LineNetAmt),0), COALESCE(SUM(il.QtyInvoiced),0) "
+			"SELECT COALESCE(SUM(" + SIGN_CREDIT_MEMO + "*il.LineNetAmt),0), COALESCE(SUM(" + SIGN_CREDIT_MEMO + "*il.QtyInvoiced),0) "
 			+ "FROM " + MInvoiceLine.Table_Name + " il JOIN " + MInvoice.Table_Name + " i ON i.C_Invoice_ID=il.C_Invoice_ID "
+			+ "JOIN C_DocType dt ON dt.C_DocType_ID=i.C_DocType_ID "
+			+ PRODUCT_MATCH_JOIN.replace("@alias@", "il")
 			+ "WHERE il.C_ProjectLine_ID=? AND i.IsSOTrx='Y' AND i.DocStatus IN ('CO','CL')", getC_ProjectLine_ID());
 		addAmtQty(amtQty, newAmtQty);
 		setInvoicedAmt(amtQty[0]);
@@ -683,21 +699,90 @@ public class MProjectLine extends X_C_ProjectLine
 	private void recalculateCostInvoiced(BigDecimal[] newAmtQty)
 	{
 		BigDecimal[] amtQty = getDocumentAmtQty(
-			"SELECT COALESCE(SUM(il.LineNetAmt),0), COALESCE(SUM(il.QtyInvoiced),0) "
+			"SELECT COALESCE(SUM(" + SIGN_CREDIT_MEMO + "*il.LineNetAmt),0), COALESCE(SUM(" + SIGN_CREDIT_MEMO + "*il.QtyInvoiced),0) "
 			+ "FROM " + MInvoiceLine.Table_Name + " il JOIN " + MInvoice.Table_Name + " i ON i.C_Invoice_ID=il.C_Invoice_ID "
+			+ "JOIN C_DocType dt ON dt.C_DocType_ID=i.C_DocType_ID "
+			+ PRODUCT_MATCH_JOIN.replace("@alias@", "il")
 			+ "WHERE il.C_ProjectLine_ID=? AND i.IsSOTrx='N' AND i.DocStatus IN ('CO','CL')", getC_ProjectLine_ID());
 		addAmtQty(amtQty, newAmtQty);
 		setCostInvoicedAmt(amtQty[0]);
 		setCostInvoicedQty(amtQty[1]);
 	}	//	recalcCostInvoiced
 
-	/**	Received (purchase receipt): CostReceivedAmt, CostReceivedQty; amount from the linked PO line price	*/
+	/**
+	 *	Shipped (customer shipment): ShippedAmt, ShippedQty; amount from the linked SO line price.
+	 *	Customer returns (C+) are subtracted.
+	 */
+	private void recalculateSalesShipped(BigDecimal[] newAmtQty)
+	{
+		BigDecimal[] amtQty = getDocumentAmtQty(
+			"SELECT COALESCE(SUM(" + SIGN_CUSTOMER_RETURN + "*iol.MovementQty*COALESCE(ol.PriceActual,0)),0), "
+			+ "COALESCE(SUM(" + SIGN_CUSTOMER_RETURN + "*iol.MovementQty),0) "
+			+ "FROM " + MInOutLine.Table_Name + " iol JOIN " + MInOut.Table_Name + " io ON io.M_InOut_ID=iol.M_InOut_ID "
+			+ "LEFT JOIN " + MOrderLine.Table_Name + " ol ON ol.C_OrderLine_ID=iol.C_OrderLine_ID "
+			+ PRODUCT_MATCH_JOIN.replace("@alias@", "iol")
+			+ "WHERE iol.C_ProjectLine_ID=? AND io.IsSOTrx='Y' AND io.DocStatus IN ('CO','CL')", getC_ProjectLine_ID());
+		addAmtQty(amtQty, newAmtQty);
+		setShippedAmt(amtQty[0]);
+		setShippedQty(amtQty[1]);
+	}	//	recalculateSalesShipped
+
+	/**	Sign of an order line: return orders (RMA) subtract	*/
+	private static final String SIGN_RETURN_ORDER = "(CASE WHEN dt.DocSubTypeSO='" + MDocType.DOCSUBTYPESO_ReturnMaterial + "' THEN -1 ELSE 1 END)";
+	/**	Sign of an invoice line: AR/AP credit memos subtract	*/
+	private static final String SIGN_CREDIT_MEMO = "(CASE WHEN dt.DocBaseType IN ('" + MDocType.DOCBASETYPE_ARCreditMemo
+		+ "','" + MDocType.DOCBASETYPE_APCreditMemo + "') THEN -1 ELSE 1 END)";
+	/**	Only document lines with the same product of their project line (lines without product match project lines without product),
+	 *	excluding products with their own revenue recognition	*/
+	private static final String PRODUCT_MATCH_JOIN = "JOIN C_ProjectLine pl ON pl.C_ProjectLine_ID=@alias@.C_ProjectLine_ID "
+		+ "AND COALESCE(pl.M_Product_ID,0)=COALESCE(@alias@.M_Product_ID,0) "
+		+ "AND NOT EXISTS (SELECT 1 FROM M_Product rp WHERE rp.M_Product_ID=@alias@.M_Product_ID "
+		+ "AND COALESCE(rp.C_RevenueRecognition_ID,0)>0) ";
+
+	/**
+	 *	A document line counts for its project line only when both have the same product.
+	 *	A document line without product only matches a project line without product.
+	 *	A product with its own revenue recognition never counts.
+	 *	@param projectLineId project line
+	 *	@param productId product of the document line
+	 *	@param trxName transaction
+	 *	@return true if the products match
+	 */
+	public static boolean isProductMatch(int projectLineId, int productId, String trxName)
+	{
+		if (projectLineId <= 0)
+			return false;
+		int projectProductId = DB.getSQLValue(trxName,
+			"SELECT COALESCE(M_Product_ID,0) FROM C_ProjectLine WHERE C_ProjectLine_ID=?", projectLineId);
+		if (Math.max(projectProductId, 0) != Math.max(productId, 0))
+			return false;
+		//	Products with their own revenue recognition do not update the project
+		if (productId > 0) {
+			int revenueRecognitionId = DB.getSQLValue(trxName,
+				"SELECT COALESCE(C_RevenueRecognition_ID,0) FROM M_Product WHERE M_Product_ID=?", productId);
+			if (revenueRecognitionId > 0)
+				return false;
+		}
+		return true;
+	}	//	isProductMatch
+
+	/**	Sign of a customer movement: customer returns (C+) subtract	*/
+	private static final String SIGN_CUSTOMER_RETURN = "(CASE WHEN io.MovementType='" + MInOut.MOVEMENTTYPE_CustomerReturns + "' THEN -1 ELSE 1 END)";
+	/**	Sign of a vendor movement: vendor returns (V-) subtract	*/
+	private static final String SIGN_VENDOR_RETURN = "(CASE WHEN io.MovementType='" + MInOut.MOVEMENTTYPE_VendorReturns + "' THEN -1 ELSE 1 END)";
+
+	/**
+	 *	Received (purchase receipt): CostReceivedAmt, CostReceivedQty; amount from the linked PO line price.
+	 *	Vendor returns (V-) are subtracted.
+	 */
 	private void recalculateCostReceived(BigDecimal[] newAmtQty)
 	{
 		BigDecimal[] amtQty = getDocumentAmtQty(
-			"SELECT COALESCE(SUM(iol.MovementQty*COALESCE(ol.PriceActual,0)),0), COALESCE(SUM(iol.MovementQty),0) "
+			"SELECT COALESCE(SUM(" + SIGN_VENDOR_RETURN + "*iol.MovementQty*COALESCE(ol.PriceActual,0)),0), "
+			+ "COALESCE(SUM(" + SIGN_VENDOR_RETURN + "*iol.MovementQty),0) "
 			+ "FROM " + MInOutLine.Table_Name + " iol JOIN " + MInOut.Table_Name + " io ON io.M_InOut_ID=iol.M_InOut_ID "
 			+ "LEFT JOIN " + MOrderLine.Table_Name + " ol ON ol.C_OrderLine_ID=iol.C_OrderLine_ID "
+			+ PRODUCT_MATCH_JOIN.replace("@alias@", "iol")
 			+ "WHERE iol.C_ProjectLine_ID=? AND io.IsSOTrx='N' AND io.DocStatus IN ('CO','CL')", getC_ProjectLine_ID());
 		addAmtQty(amtQty, newAmtQty);
 		setCostReceivedAmt(amtQty[0]);

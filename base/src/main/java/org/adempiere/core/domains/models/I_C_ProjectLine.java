@@ -1249,4 +1249,31 @@ public interface I_C_ProjectLine
 	public int getVendor_ID();
 
 	public I_C_BPartner getVendor() throws RuntimeException;
+
+    /** Column name ShippedAmt */
+    public static final String COLUMNNAME_ShippedAmt = "ShippedAmt";
+
+	/** Set Shipped Amount.
+	  * Amount shipped to the customer by shipments less customer returns
+	  */
+	public void setShippedAmt (BigDecimal ShippedAmt);
+
+	/** Get Shipped Amount.
+	  * Amount shipped to the customer by shipments less customer returns
+	  */
+	public BigDecimal getShippedAmt();
+
+    /** Column name ShippedQty */
+    public static final String COLUMNNAME_ShippedQty = "ShippedQty";
+
+	/** Set Shipped Quantity.
+	  * Quantity shipped to the customer by shipments less customer returns
+	  */
+	public void setShippedQty (BigDecimal ShippedQty);
+
+	/** Get Shipped Quantity.
+	  * Quantity shipped to the customer by shipments less customer returns
+	  */
+	public BigDecimal getShippedQty();
+
 }
