@@ -2056,13 +2056,16 @@ public class MOrder extends X_C_Order implements DocAction
 		//	Refresh project line summarization for linked project lines (#2843)
 		//	The order is still not DocStatus CO/CL in the DB at this point, so its own lines
 		//	are added on top of the SQL aggregation instead of being found by it.
+		//	Only lines with the same product of their project line are counted; return orders (RMA) subtract
 		Map<Integer, BigDecimal[]> projectLineAmtQty = new HashMap<Integer, BigDecimal[]>();
+		BigDecimal projectSign = isReturnOrder() ? Env.ONE.negate() : Env.ONE;
 		for (MOrderLine orderLine : getLines()) {
 			int projectLineId = orderLine.getC_ProjectLine_ID();
-			if (projectLineId > 0) {
+			if (projectLineId > 0
+					&& MProjectLine.isProductMatch(projectLineId, orderLine.getM_Product_ID(), get_TrxName())) {
 				BigDecimal[] amtQty = projectLineAmtQty.computeIfAbsent(projectLineId, id -> new BigDecimal[] { Env.ZERO, Env.ZERO });
-				amtQty[0] = amtQty[0].add(orderLine.getLineNetAmt());
-				amtQty[1] = amtQty[1].add(orderLine.getQtyOrdered());
+				amtQty[0] = amtQty[0].add(orderLine.getLineNetAmt().multiply(projectSign));
+				amtQty[1] = amtQty[1].add(orderLine.getQtyOrdered().multiply(projectSign));
 			}
 		}
 		MProjectLine.recalculateProjectLines(getCtx(), projectLineAmtQty, get_TrxName(), Table_Name, isSOTrx());
