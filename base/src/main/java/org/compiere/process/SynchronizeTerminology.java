@@ -136,6 +136,18 @@ public class SynchronizeTerminology extends SynchronizeTerminologyAbstract
 			}
 
 			//	Columns
+			//	The rename below is only a dictionary change: keep the previous name and mark the column as pending, so
+			//	MColumn.syncDatabase (Column Sync, Synchronize Dictionary DataBase Differences or auto sync) renames the
+			//	physical column and keeps its data. A virtual column or a view column has nothing to rename: its flag is cleared
+			//	by MColumn.syncDatabase.
+			log.info("Mark renamed Columns as pending synchronization");
+			sql=" 	UPDATE AD_COLUMN c"
+				+" 		SET	RequiresSync = 'Y',"
+				+" 			NameOldValue = COALESCE(c.NameOldValue, c.ColumnName)"
+				+" 	WHERE EXISTS (SELECT 1 FROM AD_ELEMENT e "
+				+" 				WHERE c.AD_Element_ID=e.AD_Element_ID"
+				+" 				  AND UPPER(c.ColumnName) <> UPPER(e.ColumnName))";
+			runUpdate(sql);
 			log.info("Synchronize Column");
 			sql=" 	UPDATE AD_COLUMN c"
 				+" 		SET	(ColumnName, Name, Description, Help) =" 

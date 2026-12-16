@@ -41,4 +41,63 @@ public class SqlUtil {
 		return sql;
 	}
 
+	/**
+	 * Whether the position belongs to the main query, i.e. it is neither inside parentheses
+	 * (sub-selects, derived tables, function calls) nor inside a string literal.
+	 * A doubled quote (<code>''</code>) inside a literal toggles the state twice, so it is
+	 * handled as an escaped quote.
+	 * @param sql SQL to scan
+	 * @param position index in <code>sql</code> (exclusive upper bound of the scan)
+	 * @return true when the position is at parenthesis depth 0 and outside a literal
+	 */
+	public static boolean isMainQueryPosition(String sql, int position) {
+		if (sql == null || position < 0 || position > sql.length()) {
+			return false;
+		}
+		int depth = 0;
+		boolean isLiteral = false;
+		for (int index = 0; index < position; index++) {
+			char character = sql.charAt(index);
+			if (character == '\'') {
+				isLiteral = !isLiteral;
+			} else if (!isLiteral) {
+				if (character == '(') {
+					depth++;
+				} else if (character == ')') {
+					depth--;
+				}
+			}
+		}
+		return depth == 0 && !isLiteral;
+	}
+
+	/**
+	 * Position of the first comma that belongs to the main query (parenthesis depth 0 and
+	 * outside string literals), starting the scan at the beginning of the SQL
+	 * @param sql SQL to scan
+	 * @return position of the comma, or -1 if there is none in the main query
+	 */
+	public static int indexOfMainComma(String sql) {
+		if (sql == null) {
+			return -1;
+		}
+		int depth = 0;
+		boolean isLiteral = false;
+		for (int index = 0; index < sql.length(); index++) {
+			char character = sql.charAt(index);
+			if (character == '\'') {
+				isLiteral = !isLiteral;
+			} else if (!isLiteral) {
+				if (character == '(') {
+					depth++;
+				} else if (character == ')') {
+					depth--;
+				} else if (character == ',' && depth == 0) {
+					return index;
+				}
+			}
+		}
+		return -1;
+	}
+
 }

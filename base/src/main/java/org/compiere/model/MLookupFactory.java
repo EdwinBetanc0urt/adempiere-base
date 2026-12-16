@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Properties;
 import java.util.logging.Level;
 
+import org.adempiere.core.domains.models.X_AD_Reference;
 import org.compiere.util.CCache;
 import org.compiere.util.CLogMgt;
 import org.compiere.util.CLogger;
@@ -30,6 +31,7 @@ import org.compiere.util.DB;
 import org.compiere.util.DisplayType;
 import org.compiere.util.Env;
 import org.compiere.util.Language;
+import org.compiere.util.Msg;
 import org.compiere.util.Util;
 
 /**
@@ -210,6 +212,12 @@ public class MLookupFactory
 			info = getLookup_List(language, AD_Reference_Value_ID);
 			needToAddSecurity = false;
 		}
+		//	Table without Reference_Value on a *_ID column: dictionary error, resolve it as Table Direct
+		else if (isTableDirectFallback(AD_Reference_ID, AD_Reference_Value_ID, ColumnName))
+		{
+			warnTableDirectFallback(ColumnName, Column_ID);
+			info = getLookup_TableDir (ctx, language, WindowNo, ColumnName);
+		}
 		//	Table or Search with Reference_Value
 		else if (AD_Reference_ID == DisplayType.Table || (AD_Reference_ID == DisplayType.Search
 			&& AD_Reference_Value_ID > 0))
@@ -365,6 +373,93 @@ public class MLookupFactory
 		return realSQL.toString();
 	}	//	getLookup_ListEmbed
 
+	/**
+	 * Get the SQL of an identifier column as it is displayed: the translated name for a
+	 * List (or a Button with a list reference) and the translated Yes / No for a Yes-No,
+	 * otherwise the column itself
+	 * @param language display language
+	 * @param ldc identifier column
+	 * @param columnSQL column (or virtual column SQL) qualified with its table
+	 * @return SQL expression
+	 */
+	private static String getListOrYesNoDisplaySQL(Language language, LookupDisplayColumn ldc, String columnSQL) {
+		return getListOrYesNoDisplaySQL(language, ldc.DisplayType, ldc.AD_Reference_ID, columnSQL);
+	}	//	getListOrYesNoDisplaySQL
+
+	/**
+	 * Get the SQL of a column as it is displayed: the translated name for a List (or a Button
+	 * with a list reference) and the translated Yes / No for a Yes-No, otherwise the column itself
+	 * @param language display language
+	 * @param displayType display type of the column
+	 * @param referenceValueId reference value of the column (list reference)
+	 * @param columnSQL column (or virtual column SQL) qualified with its table
+	 * @return SQL expression
+	 */
+	private static String getListOrYesNoDisplaySQL(Language language, int displayType, int referenceValueId, String columnSQL) {
+		if (displayType == DisplayType.YesNo) {
+			return "CASE " + columnSQL
+				+ " WHEN 'Y' THEN " + DB.TO_STRING(Msg.getMsg(language, "Y"))
+				+ " WHEN 'N' THEN " + DB.TO_STRING(Msg.getMsg(language, "N"))
+				+ " ELSE " + columnSQL + " END";
+		}
+		if (referenceValueId > 0
+			&& (displayType == DisplayType.List
+				|| (displayType == DisplayType.Button && isListReference(referenceValueId)))) {
+			//	keep the value when the list entry does not exist
+			return "COALESCE((" + getLookup_ListEmbed(language, referenceValueId, columnSQL) + ")," + columnSQL + ")";
+		}
+		return columnSQL;
+	}	//	getListOrYesNoDisplaySQL
+
+	/**
+	 * Is the reference a List validation
+	 * @param referenceId AD_Reference_ID
+	 * @return true if list
+	 */
+	private static boolean isListReference(int referenceId) {
+		final String validationType = DB.getSQLValueString(null,
+			"SELECT ValidationType FROM AD_Reference WHERE AD_Reference_ID=?", referenceId);
+		return X_AD_Reference.VALIDATIONTYPE_ListValidation.equals(validationType);
+	}	//	isListReference
+
+	/** Columns already warned about the Table Direct fallback (avoids repeating the warning on every lookup) */
+	private static final java.util.Set<String> s_tableDirectFallbackWarned = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
+	 * A Table reference needs its AD_Reference_Value_ID (AD_Ref_Table) to know the referenced table.
+	 * When the dictionary is missing it on a *_ID column, the column can only be resolved by its
+	 * name, as Table Direct: e.g. SP027_Project_Budget_ID -> SP027_Project_Budget.
+	 * @param displayType AD_Reference_ID of the column
+	 * @param referenceValueId AD_Reference_Value_ID of the column
+	 * @param columnName column name
+	 * @return true when the column must be resolved as Table Direct
+	 */
+	public static boolean isTableDirectFallback(int displayType, int referenceValueId, String columnName)
+	{
+		return displayType == DisplayType.Table
+			&& referenceValueId <= 0
+			&& columnName != null
+			&& columnName.endsWith("_ID")
+		;
+	}	//	isTableDirectFallback
+
+	/**
+	 * Warn (once per column) that a Table reference without AD_Reference_Value_ID is resolved as Table Direct,
+	 * so the dictionary can be fixed.
+	 * @param columnName column name
+	 * @param columnId AD_Column_ID or AD_Process_Para_ID, 0 when unknown
+	 */
+	public static void warnTableDirectFallback(String columnName, int columnId)
+	{
+		if (s_tableDirectFallbackWarned.add(columnName + "|" + columnId)) {
+			s_log.warning(
+				"Column " + columnName + (columnId > 0 ? " (" + columnId + ")" : "")
+				+ " has Table reference without AD_Reference_Value_ID, resolved as Table Direct."
+				+ " Fix the dictionary: use Table Direct or set the reference value"
+			);
+		}
+	}	//	warnTableDirectFallback
+
 	/***************************************************************************
 	 *	Get Lookup SQL for Table Lookup
 	 *  @param ctx context for access and dynamic access
@@ -390,7 +485,8 @@ public class MLookupFactory
 			+ "cd.ColumnName AS DisplayColumn,rt.IsValueDisplayed,cd.IsTranslated,"	//	3..5
 			+ "rt.WhereClause,rt.OrderByClause,t.AD_Window_ID,t.PO_Window_ID, "		//	6..9
 			+ "t.AD_Table_ID, cd.ColumnSQL as DisplayColumnSQL, "					//	10..11
-			+ "rt.AD_Window_ID as RT_AD_Window_ID, rt.IsAlert, rt.DisplaySQL, rt.IsDisplayIdentifier " // 12..15
+			+ "rt.AD_Window_ID as RT_AD_Window_ID, rt.IsAlert, rt.DisplaySQL, rt.IsDisplayIdentifier, " // 12..15
+			+ "cd.AD_Reference_ID AS DisplayReference_ID, cd.AD_Reference_Value_ID AS DisplayReferenceValue_ID " // 16..17
 			+ "FROM AD_Ref_Table rt"
 			+ " INNER JOIN AD_Table t ON (rt.AD_Table_ID=t.AD_Table_ID)"
 			+ " INNER JOIN AD_Column ck ON (rt.AD_Key=ck.AD_Column_ID)"
@@ -401,6 +497,8 @@ public class MLookupFactory
 		String	KeyColumn = null, DisplayColumn = null, TableName = null, WhereClause = null, OrderByClause = null;
 		String displayColumnSQL = null, displaySQL = null;
 		boolean IsTranslated = false, isValueDisplayed = false, isAlert = false, isDisplayIdentifier = false;
+		int displayReferenceId = 0, displayReferenceValueId = 0;
+		String displayOrderBySQL = null;
 		//boolean isSOTrx = !"N".equals(Env.getContext(ctx, WindowNo, "IsSOTrx"));
 		int ZoomWindow = 0;
 		int ZoomWindowPO = 0;
@@ -432,6 +530,8 @@ public class MLookupFactory
 				isAlert = "Y".equals(rs.getString(13));
 				displaySQL = rs.getString(14);
 				isDisplayIdentifier = "Y".equals(rs.getString(15));
+				displayReferenceId = rs.getInt(16);
+				displayReferenceValueId = rs.getInt(17);
 				loaded = true;
 			}
 		}
@@ -456,13 +556,32 @@ public class MLookupFactory
 			return getLookup_TableDir(ctx, language, WindowNo, KeyColumn);
 		}
 
+		//	Display column is the key itself (shows the ID): display the table identifiers,
+		//	keeping the where and order by clauses of the reference
+		String displayKeySQL = null;
+		if (Util.isEmpty(displaySQL, true) && isDisplayColumnKey(KeyColumn, DisplayColumn))
+		{
+			MLookupInfo tableDirInfo = getLookup_TableDir(ctx, language, WindowNo, KeyColumn);
+			final String tableDirOrderBy = " ORDER BY 3";
+			if (tableDirInfo != null && TableName.equalsIgnoreCase(tableDirInfo.TableName)
+				&& tableDirInfo.Query != null && tableDirInfo.Query.endsWith(tableDirOrderBy))
+			{
+				displayKeySQL = tableDirInfo.Query.substring(0, tableDirInfo.Query.length() - tableDirOrderBy.length());
+			}
+		}
+
 		StringBuffer realSQL = new StringBuffer("SELECT ");
 		if (KeyColumn != null && !KeyColumn.endsWith("_ID")) {
 			realSQL.append("NULL,");
 		}
 
+		if (displayKeySQL != null)
+		{
+			//	SELECT Key, NULL, Identifiers, IsActive FROM TableName
+			realSQL = new StringBuffer(displayKeySQL);
+		}
 		//	Translated
-		if (IsTranslated && !Env.isBaseLanguage(language, TableName))
+		else if (IsTranslated && !Env.isBaseLanguage(language, TableName))
 		{
 			realSQL.append(TableName).append(".").append(KeyColumn).append(",");
 			if (KeyColumn != null && KeyColumn.endsWith("_ID")) {
@@ -500,11 +619,20 @@ public class MLookupFactory
 			{
 				if (isValueDisplayed)
 					realSQL.append("NVL(").append(TableName).append(".Value,'-1') || '-' || ");
-				
-				if (displayColumnSQL != null && displayColumnSQL.trim().length() > 0)
-					realSQL.append("NVL(").append(displayColumnSQL).append(",'-1')");
+
+				final boolean isVirtualDisplay = displayColumnSQL != null && displayColumnSQL.trim().length() > 0;
+				final String displayColumnValue = isVirtualDisplay ? displayColumnSQL : TableName + "." + DisplayColumn;
+				//	as the display column is shown by its type (date, number, list, lookup)
+				final String displayByTypeSQL = getTableReferenceDisplaySQL(language, displayColumnValue,
+					TableName, DisplayColumn, displayReferenceId, displayReferenceValueId, TableName, 0);
+				if (displayByTypeSQL != null)
+					realSQL.append("NVL(").append(displayByTypeSQL).append(",'-1')");
 				else
-					realSQL.append("NVL(").append(TableName).append(".").append(DisplayColumn).append(",'-1')");
+					realSQL.append("NVL(").append(displayColumnValue).append(",'-1')");
+				//	a formatted date or number is text: sort by the column value, not by the text
+				if (!isValueDisplayed && displayByTypeSQL != null
+					&& (DisplayType.isDate(displayReferenceId) || DisplayType.isNumeric(displayReferenceId)))
+					displayOrderBySQL = displayColumnValue;
 			}
 			realSQL.append(",").append(TableName).append(".IsActive");
 			realSQL.append(" FROM ").append(TableName);
@@ -540,6 +668,8 @@ public class MLookupFactory
 				s_log.log(Level.SEVERE, "getLookup_Table - " + TableName
 					+ ": ORDER BY must fully qualified: " + OrderByClause);
 		}
+		else if (displayOrderBySQL != null)
+			realSQL.append(" ORDER BY ").append(displayOrderBySQL);
 		else
 			realSQL.append(" ORDER BY 3");
 
@@ -568,9 +698,93 @@ public class MLookupFactory
 	static public String getLookup_TableEmbed (Language language,
 		String BaseColumn, String BaseTable, int AD_Reference_Value_ID)
 	{
+		return getLookup_TableEmbed(language, BaseColumn, BaseTable, AD_Reference_Value_ID, 0);
+	}	//	getLookup_TableEmbed
+
+	/**	Max nested table references resolved by type on a display column	*/
+	private static final int MAX_DISPLAY_REFERENCE_DEPTH = 3;
+
+	/**
+	 * Is the display column of a table reference its own key column (the reference shows the ID)
+	 * @param keyColumn reference key column
+	 * @param displayColumn reference display column
+	 * @return true if the display is the key and the key is an ID
+	 */
+	private static boolean isDisplayColumnKey(String keyColumn, String displayColumn) {
+		return keyColumn != null
+			&& keyColumn.endsWith("_ID")
+			&& keyColumn.equalsIgnoreCase(displayColumn);
+	}	//	isDisplayColumnKey
+
+	/**
+	 * Get the SQL of the display column of a table reference as it is shown by its display type,
+	 * instead of the raw column value:
+	 * date, time and non integer numbers formatted, list and yes-no as their translated name and
+	 * a lookup (Table, Table Direct, Search) as the identifier of the referenced record.
+	 * Text and integer columns, virtual lookups and self references are not changed.
+	 * @param language display language
+	 * @param columnSQL display column SQL qualified with its table alias
+	 * @param tableAlias alias of the reference table in the query
+	 * @param columnName display column name
+	 * @param displayType display type of the display column
+	 * @param referenceValueId reference value of the display column
+	 * @param referenceTableName table of the reference
+	 * @param depth nested table references
+	 * @return SQL expression, or null when the column is displayed as it is
+	 */
+	private static String getTableReferenceDisplaySQL(Language language, String columnSQL, String tableAlias,
+		String columnName, int displayType, int referenceValueId, String referenceTableName, int depth) {
+		if (DisplayType.isDate(displayType)
+			|| (DisplayType.isNumeric(displayType) && displayType != DisplayType.Integer)) {
+			return DB.TO_CHAR(columnSQL, displayType, language.getAD_Language());
+		}
+		//	List, Button with list reference and Yes-No: translated, same as identifier columns
+		final String listOrYesNoSQL = getListOrYesNoDisplaySQL(language, displayType, referenceValueId, columnSQL);
+		if (!listOrYesNoSQL.equals(columnSQL)) {
+			return listOrYesNoSQL;
+		}
+		//	Lookups only for physical *_ID columns
+		if (columnName == null || !columnName.endsWith("_ID")
+			|| !columnSQL.equals(tableAlias + "." + columnName)
+			|| depth >= MAX_DISPLAY_REFERENCE_DEPTH) {
+			return null;
+		}
+		if (displayType == DisplayType.TableDir
+			|| (displayType == DisplayType.Search && referenceValueId <= 0)) {
+			//	the embedded query reads the table of the column without alias,
+			//	a self reference would read the reference table itself
+			if (MQuery.getZoomTableName(columnName).equalsIgnoreCase(referenceTableName)) {
+				return null;
+			}
+			return "(" + getLookup_TableDirEmbed(language, columnName, tableAlias) + ")";
+		}
+		if ((displayType == DisplayType.Table || displayType == DisplayType.Search) && referenceValueId > 0) {
+			final String embeddedSQL = getLookup_TableEmbed(language, columnName, tableAlias, referenceValueId, depth + 1);
+			if (Util.isEmpty(embeddedSQL, true)) {
+				return null;
+			}
+			return "(" + embeddedSQL + ")";
+		}
+		return null;
+	}	//	getTableReferenceDisplaySQL
+
+	/**
+	 *	Get Embedded Lookup SQL for Table Lookup
+	 *  @param language report language
+	 * 	@param BaseColumn base column name
+	 * 	@param BaseTable base table name
+	 *  @param AD_Reference_Value_ID reference value
+	 *  @param depth nested table references (display column that is a lookup of other reference)
+	 *	@return	SELECT Name FROM Table
+	 */
+	static private String getLookup_TableEmbed (Language language,
+		String BaseColumn, String BaseTable, int AD_Reference_Value_ID, int depth)
+	{
 		String sql = "SELECT t.TableName,ck.ColumnName AS KeyColumn,"
 			+ "cd.ColumnName AS DisplayColumn,rt.isValueDisplayed,cd.IsTranslated,"
-			+ "rt.DisplaySQL, rt.IsDisplayIdentifier "
+			+ "rt.DisplaySQL, rt.IsDisplayIdentifier, "
+			+ "cd.AD_Reference_ID AS DisplayReference_ID, cd.AD_Reference_Value_ID AS DisplayReferenceValue_ID, "
+			+ "cd.ColumnSQL AS DisplayColumnSQL "
 			+ "FROM AD_Ref_Table rt"
 			+ " INNER JOIN AD_Table t ON (rt.AD_Table_ID=t.AD_Table_ID)"
 			+ " INNER JOIN AD_Column ck ON (rt.AD_Key=ck.AD_Column_ID)"
@@ -578,8 +792,9 @@ public class MLookupFactory
 			+ "WHERE rt.AD_Reference_ID=?"
 			+ " AND rt.IsActive='Y' AND t.IsActive='Y'";
 		//
-		String	KeyColumn, DisplayColumn, TableName, TableNameAlias, displaySQL;
+		String	KeyColumn, DisplayColumn, TableName, TableNameAlias, displaySQL, displayColumnSQL;
 		boolean IsTranslated, isValueDisplayed, isDisplayIdentifier;
+		int displayReferenceId, displayReferenceValueId;
 
 		PreparedStatement pstmt = null;
 		ResultSet rs = null;
@@ -601,6 +816,9 @@ public class MLookupFactory
 			IsTranslated = rs.getString(5).equals("Y");
 			displaySQL = rs.getString(6);
 			isDisplayIdentifier = "Y".equals(rs.getString(7));
+			displayReferenceId = rs.getInt(8);
+			displayReferenceValueId = rs.getInt(9);
+			displayColumnSQL = rs.getString(10);
 		}
 		catch (SQLException e) {
 			s_log.log(Level.WARNING, sql, e);
@@ -614,6 +832,12 @@ public class MLookupFactory
 		}
 
 		if (isDisplayIdentifier && KeyColumn != null && KeyColumn.endsWith("_ID")) {
+			return getLookup_TableDirEmbed(language, KeyColumn, BaseTable, BaseColumn);
+		}
+		//	Display column is the key itself (shows the ID): display the table identifiers,
+		//	not for a self reference (the embedded query has no alias and would read the same record)
+		if (Util.isEmpty(displaySQL, true) && isDisplayColumnKey(KeyColumn, DisplayColumn)
+			&& !TableName.equalsIgnoreCase(BaseTable)) {
 			return getLookup_TableDirEmbed(language, KeyColumn, BaseTable, BaseColumn);
 		}
 
@@ -646,7 +870,17 @@ public class MLookupFactory
 		{
 			if (isValueDisplayed)
 				embedSQL.append(TableNameAlias).append(".Value||'-'||");
-			embedSQL.append(TableNameAlias).append(".").append(DisplayColumn);
+			//	as the display column is shown by its type (date, number, list, lookup)
+			String displayByTypeSQL = null;
+			if (Util.isEmpty(displaySQL, true) && Util.isEmpty(displayColumnSQL, true)) {
+				displayByTypeSQL = getTableReferenceDisplaySQL(language, TableNameAlias + "." + DisplayColumn,
+					TableNameAlias, DisplayColumn, displayReferenceId, displayReferenceValueId, TableName, depth);
+			}
+			if (displayByTypeSQL != null) {
+				embedSQL.append(displayByTypeSQL);
+			} else {
+				embedSQL.append(TableNameAlias).append(".").append(DisplayColumn);
+			}
 			//
 			embedSQL.append(" FROM ").append(TableName).append(" ").append(TableNameAlias);
 		}
@@ -771,9 +1005,13 @@ public class MLookupFactory
 				displayColumn.append(DB.TO_CHAR(columnSQL, ldc.DisplayType, language.getAD_Language()));
 			}
 			//  TableDir or Search
-			else if ((ldc.DisplayType == DisplayType.TableDir || (ldc.DisplayType == DisplayType.Search && ldc.AD_Reference_ID <= 0))
+			else if (((ldc.DisplayType == DisplayType.TableDir || (ldc.DisplayType == DisplayType.Search && ldc.AD_Reference_ID <= 0))
 				&& ldc.ColumnName.endsWith("_ID"))
+				|| isTableDirectFallback(ldc.DisplayType, ldc.AD_Reference_ID, ldc.ColumnName))
 			{
+				if (ldc.DisplayType == DisplayType.Table) {
+					warnTableDirectFallback(ldc.ColumnName, 0);
+				}
 				String embeddedSQL;
 				if (ldc.IsVirtual)
 					embeddedSQL = getLookup_TableDirEmbed(language, ldc.ColumnName, TableName, ldc.ColumnSQL);
@@ -801,7 +1039,7 @@ public class MLookupFactory
 			//  String
 			else
 			{
-				displayColumn.append(columnSQL);
+				displayColumn.append(getListOrYesNoDisplaySQL(language, ldc, columnSQL));
 			}
 
 			displayColumn.append(",'-1')");
@@ -940,9 +1178,13 @@ public class MLookupFactory
 				embedSQL.append("NVL(" + DB.TO_CHAR(columnSQL, ldc.DisplayType, language.getAD_Language()) + ",'')");
 			}
 			//  TableDir or Search
-			else if ((ldc.DisplayType == DisplayType.TableDir || (ldc.DisplayType == DisplayType.Search && ldc.AD_Reference_ID <= 0))
+			else if (((ldc.DisplayType == DisplayType.TableDir || (ldc.DisplayType == DisplayType.Search && ldc.AD_Reference_ID <= 0))
 				&& ldc.ColumnName.endsWith("_ID"))
+				|| isTableDirectFallback(ldc.DisplayType, ldc.AD_Reference_ID, ldc.ColumnName))
 			{
+				if (ldc.DisplayType == DisplayType.Table) {
+					warnTableDirectFallback(ldc.ColumnName, 0);
+				}
 				String embeddedSQL;
 				if (ldc.IsVirtual)
 					embeddedSQL = getLookup_TableDirEmbed(language, ldc.ColumnName, TableName, ldc.ColumnSQL);
@@ -969,7 +1211,7 @@ public class MLookupFactory
 			//  String
 			else
 			{
-				embedSQL.append("NVL(").append(columnSQL).append(",'')");
+				embedSQL.append("NVL(").append(getListOrYesNoDisplaySQL(language, ldc, columnSQL)).append(",'')");
 			}
 		}
 

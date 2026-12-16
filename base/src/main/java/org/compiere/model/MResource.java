@@ -184,8 +184,12 @@ public class MResource extends X_S_Resource
 			return success;
 		if(get_ValueAsInt("S_DefaultProduct_ID") <= 0) {
 			MProduct prod = getProduct();
-			if (prod.setResource(this)) {
-				prod.saveEx(get_TrxName());
+			if (prod == null || prod.get_ID() <= 0) {
+				log.warning("Without Product for Resource " + getDisplayValue());
+			} else {
+				if (prod.setResource(this)) {
+					prod.saveEx(get_TrxName());
+				}
 			}
 		}
 		return success;

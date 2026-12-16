@@ -14,6 +14,10 @@
  ************************************************************************************/
 package org.spin.service.grpc.util.db;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,49 +27,63 @@ import java.util.regex.Pattern;
  */
 public class JoinUtil {
 
+	/**	Logger	*/
+	private static final Logger log = Logger.getLogger(JoinUtil.class.getName());
+
+	/**	Words that can follow a table name and are not an alias	*/
+	private static final Set<String> RESERVED_AFTER_TABLE = new HashSet<>(Arrays.asList(
+		"WHERE", "ORDER", "GROUP", "HAVING", "UNION", "LIMIT", "OFFSET",
+		"JOIN", "LEFT", "RIGHT", "INNER", "FULL", "CROSS", "SELF", "ON"
+	));
+
+	private static final Pattern FROM_START_PATTERN = Pattern.compile(
+		"^\\s*FROM\\b",
+		Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+	);
+
+	/** `tableName [AS] alias` followed by the rest of the sql	*/
+	private static final Pattern LOOSE_TABLE_PATTERN = Pattern.compile(
+		"^\\s*(\\S+)(?:\\s+AS)?\\s+(\\S+)(.*)$",
+		Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+	);
+
+	/**
+	 * Replace the first comma (old style join `FROM A a, B b`) of the main `FROM` clause with an explicit
+	 * `LEFT JOIN B b ON (1=1)`. The comma is searched at parenthesis depth 0 and outside string literals,
+	 * so parentheses or commas inside the `ON (...)` of previous joins do not affect it.
+	 * @param sql sql that starts with `FROM`
+	 * @return the sql with the explicit join, or the same sql if there is no comma to replace
+	 */
 	public static String fixSqlFromClause(String sql) {
-		String regex = "^\\s*(FROM\\s+\\S+(?:\\s*AS\\s*)?\\s+\\S+" // FROM tabla (AS) alias
-			+ "(?:\\s+(?:LEFT|INNER|RIGHT|FULL)?\\s*JOIN\\s+\\S+(?:\\s*AS\\s*)?\\s+\\S+\\s+ON\\s*\\(.*?\\))*" // zero or more JOINs
-			+ ")\\s*,\\s*(\\S+(?:\\s*AS\\s*)?\\s+\\S+)(.*)$"
-		; // Comma, table (AS) alias, and the rest
-
-		Pattern pattern = Pattern.compile(
-			regex,
-			Pattern.CASE_INSENSITIVE | Pattern.DOTALL
-		); // DOTALL to match `.` line breaks
-		Matcher matcher = pattern.matcher(sql);
-
-		if (matcher.matches()) {
-			String initialSqlPart = matcher.group(1);
-			String looseTableAlias = matcher.group(2);
-			String remainingSql = matcher.group(3);
-
-			// Separate table name and alias, optionally handling `AS`.
-			String tableName;
-			String aliasName;
-			// We use a split pattern to handle `AS` and multiple spaces
-			Pattern aliasSplitPattern = Pattern.compile("\\s*AS\\s+|\\s+", Pattern.CASE_INSENSITIVE);
-			String[] parts = aliasSplitPattern.split(looseTableAlias);
-
-			if (parts.length >= 2) {
-				tableName = parts[0].trim();
-				aliasName = parts[1].trim();
-			} else {
-				// If for some reason there is only one element (e.g. only the name of the table without alias)
-				// This is a borderline case, but it is best handled.
-				tableName = looseTableAlias.trim();
-				aliasName = tableName; // Or some default value if there is no alias
-				System.err.println("Warning: Could not parse alias for: " + looseTableAlias + ". Using the table name as alias.");
-			}
-
-			String newJoinClause = String.format("LEFT JOIN %s %s ON (1=1)", tableName, aliasName);
-
-			final String parsedSql = " " + initialSqlPart + " " + newJoinClause + remainingSql;
-			return parsedSql;
+		if (sql == null || !FROM_START_PATTERN.matcher(sql).find()) {
+			log.fine("The SQL does not start with FROM, it is not changed: " + sql);
+			return sql;
 		}
 
-		System.err.println("DEBUG: The pattern did NOT match the complete SQL. Input SQL: \n" + sql);
-		return sql; // Returns the original SQL unchanged
+		final int commaPosition = SqlUtil.indexOfMainComma(sql);
+		if (commaPosition < 0) {
+			log.fine("The FROM clause has no comma to replace, it is not changed: " + sql);
+			return sql;
+		}
+
+		final String initialSqlPart = sql.substring(0, commaPosition).trim();
+		Matcher matcher = LOOSE_TABLE_PATTERN.matcher(sql.substring(commaPosition + 1));
+		if (!matcher.matches()) {
+			log.fine("Could not parse the table after the comma, it is not changed: " + sql);
+			return sql;
+		}
+
+		String tableName = matcher.group(1).trim();
+		String aliasName = matcher.group(2).trim();
+		String remainingSql = matcher.group(3);
+		if (RESERVED_AFTER_TABLE.contains(aliasName.toUpperCase())) {
+			// without alias, the second token is the next clause: use the table name as alias
+			remainingSql = " " + aliasName + remainingSql;
+			aliasName = tableName;
+		}
+
+		final String newJoinClause = String.format("LEFT JOIN %s %s ON (1=1)", tableName, aliasName);
+		return " " + initialSqlPart + " " + newJoinClause + remainingSql;
 	}
 
 }

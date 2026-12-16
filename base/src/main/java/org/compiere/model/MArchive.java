@@ -589,6 +589,7 @@ public class MArchive extends X_AD_Archive {
 			try {
 				AttachmentUtil.getInstance()
 					.clear()
+					.withClientId(getAD_Client_ID())
 					.withArchiveId(getAD_Archive_ID())
 					.withFileName(getName() + ".pdf")
 					.withDescription(getDescription())
