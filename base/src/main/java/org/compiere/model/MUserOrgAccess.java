@@ -234,4 +234,34 @@ public class MUserOrgAccess extends X_AD_User_OrgAccess
 		return m_orgName;
 	}	//	getOrgName
 
+	/**
+	 * 	After Save: drop the cached roles of the user, so
+	 * 	the next load of the role reads the changed access
+	 *	@param newRecord new
+	 *	@param success success
+	 *	@return success
+	 */
+	@Override
+	protected boolean afterSave(boolean newRecord, boolean success)
+	{
+		if (success) {
+			MRole.removeFromCacheByUser(getAD_User_ID());
+		}
+		return success;
+	}	//	afterSave
+
+	/**
+	 * 	After Delete: drop the cached roles of the user
+	 *	@param success success
+	 *	@return success
+	 */
+	@Override
+	protected boolean afterDelete(boolean success)
+	{
+		if (success) {
+			MRole.removeFromCacheByUser(getAD_User_ID());
+		}
+		return success;
+	}	//	afterDelete
+
 }	//	MUserOrgAccess
