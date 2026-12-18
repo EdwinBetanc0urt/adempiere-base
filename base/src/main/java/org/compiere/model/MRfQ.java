@@ -264,5 +264,18 @@ public class MRfQ extends X_C_RfQ
 		
 		return true;
 	}	//	beforeSave
-	
+
+	/**
+	 * 	Before Delete: release the requisition lines quoted in the lines of this RfQ
+	 *	@return true
+	 */
+	@Override
+	protected boolean beforeDelete ()
+	{
+		DB.executeUpdateEx("UPDATE M_RequisitionLine SET C_RfQLine_ID = NULL"
+				+ " WHERE C_RfQLine_ID IN (SELECT C_RfQLine_ID FROM C_RfQLine WHERE C_RfQ_ID = ?)",
+				new Object[]{get_ID()}, get_TrxName());
+		return true;
+	}	//	beforeDelete
+
 }	//	MRfQ
