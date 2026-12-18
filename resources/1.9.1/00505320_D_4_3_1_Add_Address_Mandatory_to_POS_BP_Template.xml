@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="D" Name="Add_Address_Mandatory_to_POS_BP_Template" ReleaseNo="4.3.1" SeqNo="505320">
+    <Comments>Add Address Mandatory to POS Business Partner Template</Comments>
+    <Step SeqNo="10" StepType="AD">
+      <PO AD_Table_ID="276" Action="I" Record_ID="200779" Table="AD_Element">
+        <Data AD_Column_ID="2594" Column="AD_Element_ID">200779</Data>
+        <Data AD_Column_ID="2602" Column="ColumnName">IsAddressMandatory</Data>
+        <Data AD_Column_ID="2603" Column="Name">Address Mandatory</Data>
+        <Data AD_Column_ID="2604" Column="Description">The customer address is mandatory when the customer is created with this template</Data>
+        <Data AD_Column_ID="2605" Column="Help">When checked, the POS requires address 1, city, region (if the country uses regions) and country to create a customer with this template, so the receiver data needed by the electronic invoice is always filled.</Data>
+        <Data AD_Column_ID="4299" Column="PrintName">Address Mandatory</Data>
+        <Data AD_Column_ID="6283" Column="PO_Description" isNewNull="true"/>
+        <Data AD_Column_ID="6284" Column="PO_Help" isNewNull="true"/>
+        <Data AD_Column_ID="6285" Column="PO_Name" isNewNull="true"/>
+        <Data AD_Column_ID="6286" Column="PO_PrintName" isNewNull="true"/>
+        <Data AD_Column_ID="58588" Column="AD_Reference_ID">20</Data>
+        <Data AD_Column_ID="58589" Column="FieldLength">1</Data>
+        <Data AD_Column_ID="58590" Column="AD_Reference_Value_ID" isNewNull="true"/>
+        <Data AD_Column_ID="2595" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2596" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="6484" Column="EntityType">ECA14</Data>
+        <Data AD_Column_ID="2597" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2598" Column="Created">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="2599" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2600" Column="Updated">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="2601" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84316" Column="UUID">fcea544b-0af4-4eff-823a-6ddfce6939e0</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="11" StepType="AD">
+      <PO AD_Table_ID="277" Action="I" Record_ID="0" Table="AD_Element_Trl">
+        <Data AD_Column_ID="2637" Column="AD_Element_ID">200779</Data>
+        <Data AD_Column_ID="2638" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="2646" Column="Name">Dirección Obligatoria</Data>
+        <Data AD_Column_ID="2647" Column="Description">La dirección del cliente es obligatoria al crearlo con esta plantilla</Data>
+        <Data AD_Column_ID="2648" Column="Help">Si está marcado, el punto de venta exige dirección 1, ciudad, departamento (si el país usa regiones) y país para crear un cliente con esta plantilla, de modo que siempre estén los datos del receptor que requiere la factura electrónica.</Data>
+        <Data AD_Column_ID="4300" Column="PrintName">Dirección Obligatoria</Data>
+        <Data AD_Column_ID="6448" Column="PO_Description" isNewNull="true"/>
+        <Data AD_Column_ID="6449" Column="PO_Help" isNewNull="true"/>
+        <Data AD_Column_ID="6450" Column="PO_Name" isNewNull="true"/>
+        <Data AD_Column_ID="6451" Column="PO_PrintName" isNewNull="true"/>
+        <Data AD_Column_ID="2649" Column="IsTranslated">false</Data>
+        <Data AD_Column_ID="2639" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="2640" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="2641" Column="IsActive">true</Data>
+        <Data AD_Column_ID="2642" Column="Created">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="2643" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2644" Column="Updated">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="2645" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84317" Column="UUID">ae1cc1ed-369b-4a88-bb8e-3df7ba9d2a53</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="20" StepType="AD">
+      <PO AD_Table_ID="101" Action="I" Record_ID="212489" Table="AD_Column">
+        <Data AD_Column_ID="109" Column="AD_Column_ID">212489</Data>
+        <Data AD_Column_ID="114" Column="AD_Table_ID">54972</Data>
+        <Data AD_Column_ID="116" Column="ColumnName">IsAddressMandatory</Data>
+        <Data AD_Column_ID="111" Column="Name">Address Mandatory</Data>
+        <Data AD_Column_ID="112" Column="Description">The customer address is mandatory when the customer is created with this template</Data>
+        <Data AD_Column_ID="113" Column="Help">When checked, the POS requires address 1, city, region (if the country uses regions) and country to create a customer with this template, so the receiver data needed by the electronic invoice is always filled.</Data>
+        <Data AD_Column_ID="226" Column="AD_Reference_ID">20</Data>
+        <Data AD_Column_ID="227" Column="AD_Reference_Value_ID" isNewNull="true"/>
+        <Data AD_Column_ID="115" Column="AD_Val_Rule_ID" isNewNull="true"/>
+        <Data AD_Column_ID="2608" Column="AD_Element_ID">200779</Data>
+        <Data AD_Column_ID="118" Column="FieldLength">1</Data>
+        <Data AD_Column_ID="117" Column="DefaultValue">N</Data>
+        <Data AD_Column_ID="124" Column="IsMandatory">true</Data>
+        <Data AD_Column_ID="126" Column="IsIdentifier">false</Data>
+        <Data AD_Column_ID="119" Column="IsKey">false</Data>
+        <Data AD_Column_ID="120" Column="IsParent">false</Data>
+        <Data AD_Column_ID="125" Column="IsTranslated">false</Data>
+        <Data AD_Column_ID="3360" Column="IsUpdateable">true</Data>
+        <Data AD_Column_ID="11617" Column="IsAlwaysUpdateable">false</Data>
+        <Data AD_Column_ID="6244" Column="IsSelectionColumn">false</Data>
+        <Data AD_Column_ID="6483" Column="IsSyncDatabase">N</Data>
+        <Data AD_Column_ID="128" Column="IsEncrypted">N</Data>
+        <Data AD_Column_ID="56187" Column="IsAllowLogging">true</Data>
+        <Data AD_Column_ID="62199" Column="IsAllowCopy">true</Data>
+        <Data AD_Column_ID="127" Column="SeqNo">0</Data>
+        <Data AD_Column_ID="110" Column="Version">0</Data>
+        <Data AD_Column_ID="6482" Column="EntityType">ECA14</Data>
+        <Data AD_Column_ID="359" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="360" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="548" Column="IsActive">true</Data>
+        <Data AD_Column_ID="549" Column="Created">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="550" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="551" Column="Updated">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="552" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84306" Column="UUID">8ec3af36-fdbf-42aa-adf0-cb07103f6cef</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="21" StepType="AD">
+      <PO AD_Table_ID="752" Action="I" Record_ID="212489" Table="AD_Column_Trl">
+        <Data AD_Column_ID="12955" Column="AD_Column_ID">212489</Data>
+        <Data AD_Column_ID="12953" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="12957" Column="Name">Dirección Obligatoria</Data>
+        <Data AD_Column_ID="12954" Column="IsTranslated">false</Data>
+        <Data AD_Column_ID="12961" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="12951" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="12959" Column="IsActive">true</Data>
+        <Data AD_Column_ID="12960" Column="Created">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="12956" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="12952" Column="Updated">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="12958" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84310" Column="UUID">aaf27bac-b083-4eb5-8917-923af56c82d5</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="30" StepType="AD">
+      <PO AD_Table_ID="107" Action="I" Record_ID="203484" Table="AD_Field">
+        <Data AD_Column_ID="167" Column="AD_Field_ID">203484</Data>
+        <Data AD_Column_ID="172" Column="AD_Tab_ID">55249</Data>
+        <Data AD_Column_ID="101775" Column="AD_Window_ID">338</Data>
+        <Data AD_Column_ID="174" Column="AD_Column_ID">212489</Data>
+        <Data AD_Column_ID="168" Column="Name">Address Mandatory</Data>
+        <Data AD_Column_ID="169" Column="Description">The customer address is mandatory when the customer is created with this template</Data>
+        <Data AD_Column_ID="170" Column="Help">When checked, the POS requires address 1, city, region (if the country uses regions) and country to create a customer with this template, so the receiver data needed by the electronic invoice is always filled.</Data>
+        <Data AD_Column_ID="176" Column="IsDisplayed">true</Data>
+        <Data AD_Column_ID="178" Column="IsSameLine">false</Data>
+        <Data AD_Column_ID="2007" Column="IsReadOnly">false</Data>
+        <Data AD_Column_ID="185" Column="IsFieldOnly">false</Data>
+        <Data AD_Column_ID="181" Column="SeqNo">65</Data>
+        <Data AD_Column_ID="383" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="384" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="7714" Column="EntityType">ECA14</Data>
+        <Data AD_Column_ID="578" Column="IsActive">true</Data>
+        <Data AD_Column_ID="579" Column="Created">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="580" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="581" Column="Updated">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="582" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84320" Column="UUID">4cb7e1da-26d2-46f7-b984-9d1cc2529655</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="31" StepType="AD">
+      <PO AD_Table_ID="127" Action="I" Record_ID="203484" Table="AD_Field_Trl">
+        <Data AD_Column_ID="284" Column="AD_Field_ID">203484</Data>
+        <Data AD_Column_ID="285" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="286" Column="Name">Dirección Obligatoria</Data>
+        <Data AD_Column_ID="287" Column="Description">La dirección del cliente es obligatoria al crearlo con esta plantilla</Data>
+        <Data AD_Column_ID="288" Column="Help">Si está marcado, el punto de venta exige dirección 1, ciudad, departamento (si el país usa regiones) y país para crear un cliente con esta plantilla, de modo que siempre estén los datos del receptor que requiere la factura electrónica.</Data>
+        <Data AD_Column_ID="289" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="1204" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1205" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="671" Column="IsActive">true</Data>
+        <Data AD_Column_ID="672" Column="Created">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="673" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="674" Column="Updated">2026-12-17 21:50:00.000</Data>
+        <Data AD_Column_ID="675" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84323" Column="UUID">12e3eaaa-c940-4e9f-a2e9-d2e54bac14d4</Data>
+      </PO>
+    </Step>
+  </Migration>
+</Migrations>
