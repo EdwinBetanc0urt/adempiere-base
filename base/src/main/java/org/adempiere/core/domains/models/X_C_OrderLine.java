@@ -532,6 +532,34 @@ public class X_C_OrderLine extends PO implements I_C_OrderLine, I_Persistent
 		return (String)get_Value(COLUMNNAME_CreateShipment);
 	}
 
+	public I_C_RfQLine getC_RfQLine() throws RuntimeException
+    {
+		return (I_C_RfQLine)MTable.get(getCtx(), I_C_RfQLine.Table_Name)
+			.getPO(getC_RfQLine_ID(), get_TrxName());	}
+
+	/** Set RfQ Line.
+		@param C_RfQLine_ID 
+		Request for Quotation Line
+	  */
+	public void setC_RfQLine_ID (int C_RfQLine_ID)
+	{
+		if (C_RfQLine_ID < 1) 
+			set_Value (COLUMNNAME_C_RfQLine_ID, null);
+		else 
+			set_Value (COLUMNNAME_C_RfQLine_ID, Integer.valueOf(C_RfQLine_ID));
+	}
+
+	/** Get RfQ Line.
+		@return Request for Quotation Line
+	  */
+	public int getC_RfQLine_ID () 
+	{
+		Integer ii = (Integer)get_Value(COLUMNNAME_C_RfQLine_ID);
+		if (ii == null)
+			 return 0;
+		return ii.intValue();
+	}
+
 	public I_C_Tax getC_Tax() throws RuntimeException
     {
 		return (I_C_Tax)MTable.get(getCtx(), I_C_Tax.Table_Name)
