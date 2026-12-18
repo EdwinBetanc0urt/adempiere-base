@@ -1,1 +1,12 @@
+pluginManagement {
+    repositories {
+        // Plugin dependencies (e.g. osdetector, required by the protobuf plugin) are
+        // resolved from Google's mirror of Maven Central first, then from the plugin portal.
+        maven {
+            url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+        }
+        gradlePluginPortal()
+    }
+}
+
 rootProject.name = 'adempiere-base'
