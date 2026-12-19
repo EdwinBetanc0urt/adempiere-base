@@ -1,5 +1,5 @@
-# When a pull request is merged into a release/* branch, merge that release
-# branch forward into develop, so develop always carries every fix and
+# When a release/* branch receives a push (a merged pull request or a direct
+# commit), merge that release branch forward into develop, so develop always carries every fix and
 # improvement of the active releases.
 #
 # Flow:
@@ -24,17 +24,16 @@
 # workflows, so neither the merge-forward branch nor develop would run the CI
 # or build their image, and it can never push workflow changes.
 #
-# pull_request_target always runs the copy of this file on the default branch,
-# so that copy is the one that counts. It can also be run by hand (Actions ->
-# Merge forward release to develop -> Run workflow) for a release branch.
+# Triggered by push, not by pull_request events: a push runs in this
+# repository's context and receives the secrets even when the merged pull
+# request came from a fork. The copy of this file on each release/* branch is
+# the one that runs on push; the copy on the default branch enables the manual
+# run (Actions -> Merge forward release to develop -> Run workflow).
 
 name: Merge forward release to develop
 
 on:
-  # pull_request_target receives the secrets also for pull requests opened from forks. It is safe here:
-  # the job never checks out or runs code from the pull request, only develop and the merged release branch.
-  pull_request_target:
-    types: [closed]
+  push:
     branches:
       - 'release/**'
   workflow_dispatch:
@@ -47,7 +46,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: merge-forward-${{ github.event.pull_request.base.ref || inputs.release }}
+  group: merge-forward-${{ inputs.release || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -59,14 +58,13 @@ env:
 jobs:
   merge-forward:
     name: merge-forward
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ secrets.MERGE_FORWARD_TOKEN }}
       REPO: ${{ github.repository }}
-      SOURCE: ${{ github.event.pull_request.base.ref || inputs.release }}
-      ORIGINAL: ${{ github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || 'a manual run' }}
+      SOURCE: ${{ inputs.release || github.ref_name }}
+      ORIGINAL: ${{ github.event_name == 'push' && format('the push of {0}', github.sha) || 'a manual run' }}
     steps:
       - name: Check token
         run: |
