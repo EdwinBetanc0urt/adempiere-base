@@ -34,8 +34,8 @@ import org.compiere.util.DB;
 import org.compiere.util.Env;
 
 /**
- * 	Search the completed requisition lines that are not quoted yet and group them by product, unit of measure
- * 	and warehouse in T_RfQRequisitionGroup (with the lines of each group in T_RfQRequisitionGroupLine), for the
+ * 	Search the completed requisition lines that are not quoted yet and group them by product and unit of measure
+ * 	in T_RfQRequisitionGroup (with the lines of each group in T_RfQRequisitionGroupLine), for the
  * 	browser that creates RfQ lines from requisitions
  *  @author Gabriel Escalona, Solop <a href="http://www.solopsoftware.com">solopsoftware.com</a>
  */
@@ -63,7 +63,7 @@ public class RfQRequisitionGroupSearch extends RfQRequisitionGroupSearchAbstract
 	private Map<GroupKey, List<RequisitionLineCandidate>> getGroups() {
 		List<Object> parameters = new ArrayList<>();
 		StringBuilder sql = new StringBuilder("SELECT rl.M_RequisitionLine_ID, rl.M_Requisition_ID, rl.M_Product_ID,"
-				+ " COALESCE(rl.C_UOM_ID, p.C_UOM_ID), r.M_Warehouse_ID, rl.Qty, r.DateRequired"
+				+ " COALESCE(rl.C_UOM_ID, p.C_UOM_ID), rl.Qty, r.DateRequired"
 				+ " FROM M_Requisition r"
 				+ " INNER JOIN M_RequisitionLine rl ON (rl.M_Requisition_ID = r.M_Requisition_ID)"
 				+ " INNER JOIN M_Product p ON (p.M_Product_ID = rl.M_Product_ID)"
@@ -121,14 +121,14 @@ public class RfQRequisitionGroupSearch extends RfQRequisitionGroupSearchAbstract
 				.addAccessSQL(sql.toString(), "r", MRole.SQL_FULLYQUALIFIED, MRole.SQL_RO);
 		Map<GroupKey, List<RequisitionLineCandidate>> groups = new LinkedHashMap<>();
 		try (PreparedStatement statement = DB.prepareStatement(accessSql
-				+ " ORDER BY rl.M_Product_ID, r.M_Warehouse_ID, r.DateRequired, rl.M_RequisitionLine_ID", get_TrxName())) {
+				+ " ORDER BY rl.M_Product_ID, r.DateRequired, rl.M_RequisitionLine_ID", get_TrxName())) {
 			DB.setParameters(statement, parameters);
 			try (ResultSet resultSet = statement.executeQuery()) {
 				while (resultSet.next()) {
-					GroupKey key = new GroupKey(resultSet.getInt(3), resultSet.getInt(4), resultSet.getInt(5));
+					GroupKey key = new GroupKey(resultSet.getInt(3), resultSet.getInt(4));
 					groups.computeIfAbsent(key, newKey -> new ArrayList<>())
 							.add(new RequisitionLineCandidate(resultSet.getInt(1), resultSet.getInt(2),
-									resultSet.getBigDecimal(6), resultSet.getTimestamp(7)));
+									resultSet.getBigDecimal(5), resultSet.getTimestamp(6)));
 				}
 			}
 		} catch (Exception e) {
@@ -153,7 +153,7 @@ public class RfQRequisitionGroupSearch extends RfQRequisitionGroupSearchAbstract
 						+ " RequisitionLineCount, RequisitionCount, M_Requisition_ID, R_Request_ID, C_RfQ_Topic_ID)"
 						+ " VALUES (?, ?, ?, ?, 'Y', now(), ?, now(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 				new Object[]{groupId, getAD_PInstance_ID(), clientId, orgId, userId, userId,
-						UUID.randomUUID().toString(), key.productId(), key.uomId(), key.warehouseId(), quantity,
+						UUID.randomUUID().toString(), key.productId(), key.uomId(), nullIfEmpty(getWarehouseId()), quantity,
 						dateRequired, lines.size(), (int) requisitionCount,
 						nullIfEmpty(getRequisitionId()), nullIfEmpty(getRequestId()), nullIfEmpty(getRfQTopicId())},
 				get_TrxName());
@@ -175,12 +175,10 @@ public class RfQRequisitionGroupSearch extends RfQRequisitionGroupSearchAbstract
 	private static final class GroupKey {
 		private final int productId;
 		private final int uomId;
-		private final int warehouseId;
 
-		private GroupKey(int productId, int uomId, int warehouseId) {
+		private GroupKey(int productId, int uomId) {
 			this.productId = productId;
 			this.uomId = uomId;
-			this.warehouseId = warehouseId;
 		}
 
 		private int productId() {
@@ -189,10 +187,6 @@ public class RfQRequisitionGroupSearch extends RfQRequisitionGroupSearchAbstract
 
 		private int uomId() {
 			return uomId;
-		}
-
-		private int warehouseId() {
-			return warehouseId;
 		}
 
 		@Override
@@ -204,12 +198,12 @@ public class RfQRequisitionGroupSearch extends RfQRequisitionGroupSearchAbstract
 				return false;
 			}
 			GroupKey key = (GroupKey) other;
-			return productId == key.productId && uomId == key.uomId && warehouseId == key.warehouseId;
+			return productId == key.productId && uomId == key.uomId;
 		}
 
 		@Override
 		public int hashCode() {
-			return Objects.hash(productId, uomId, warehouseId);
+			return Objects.hash(productId, uomId);
 		}
 	}
 
