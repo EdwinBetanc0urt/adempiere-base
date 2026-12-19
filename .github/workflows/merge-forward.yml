@@ -24,8 +24,9 @@
 # workflows, so neither the merge-forward branch nor develop would run the CI
 # or build their image, and it can never push workflow changes.
 #
-# This file must exist on every release/* branch: pull_request events read the
-# workflow from the base branch of the merged pull request.
+# pull_request_target always runs the copy of this file on the default branch,
+# so that copy is the one that counts. It can also be run by hand (Actions ->
+# Merge forward release to develop -> Run workflow) for a release branch.
 
 name: Merge forward release to develop
 
@@ -36,12 +37,17 @@ on:
     types: [closed]
     branches:
       - 'release/**'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release branch to merge forward, e.g. release/1.10.0
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: merge-forward-${{ github.event.pull_request.base.ref }}
+  group: merge-forward-${{ github.event.pull_request.base.ref || inputs.release }}
   cancel-in-progress: false
 
 env:
@@ -53,14 +59,14 @@ env:
 jobs:
   merge-forward:
     name: merge-forward
-    if: github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ secrets.MERGE_FORWARD_TOKEN }}
       REPO: ${{ github.repository }}
-      SOURCE: ${{ github.event.pull_request.base.ref }}
-      ORIGINAL: ${{ github.event.pull_request.number }}
+      SOURCE: ${{ github.event.pull_request.base.ref || inputs.release }}
+      ORIGINAL: ${{ github.event.pull_request.number && format('#{0}', github.event.pull_request.number) || 'a manual run' }}
     steps:
       - name: Check token
         run: |
@@ -80,6 +86,7 @@ jobs:
         id: merge
         run: |
           set -euo pipefail
+          case "$SOURCE" in release/*) ;; *) echo "::error::$SOURCE is not a release/* branch"; exit 1 ;; esac
           head="merge-forward/${SOURCE//\//-}"
           echo "head=$head" >> "$GITHUB_OUTPUT"
           git config user.name "$BOT_NAME"
@@ -135,7 +142,7 @@ jobs:
             git checkout "origin/$TARGET" -- "$VERSIONS_FILE"
           fi
           git commit --no-edit -m "Merge forward $SOURCE into $TARGET" \
-            -m "Keeps $TARGET's $VERSIONS_FILE. Triggered by #$ORIGINAL."
+            -m "Keeps $TARGET's $VERSIONS_FILE. Triggered by $ORIGINAL."
           git push -f origin "$head"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -151,7 +158,7 @@ jobs:
           if [ -z "$pr" ]; then
             url=$(gh pr create -R "$REPO" --base "$TARGET" --head "$HEAD_BRANCH" \
               --title "Merge forward $SOURCE into $TARGET" \
-              --body "Automatic merge forward of \`$SOURCE\` after #$ORIGINAL was merged. \`$VERSIONS_FILE\` keeps the \`$TARGET\` values.")
+              --body "Automatic merge forward of \`$SOURCE\` after $ORIGINAL. \`$VERSIONS_FILE\` keeps the \`$TARGET\` values.")
             pr=${url##*/}
           fi
           echo "Merge forward pull request: https://github.com/$REPO/pull/$pr" >> "$GITHUB_STEP_SUMMARY"
