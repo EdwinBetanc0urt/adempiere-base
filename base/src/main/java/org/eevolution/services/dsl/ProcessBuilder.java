@@ -70,6 +70,7 @@ public class ProcessBuilder {
     private boolean isBatch = false;
     private boolean isPrintPreview = false;
     private String reportExportFormat = null;
+    private Boolean reportSummary = null;
 
     private Boolean isManagedTransaction = true;
     private Boolean isExecuteUsingSystemRole =  false;
@@ -192,6 +193,7 @@ public class ProcessBuilder {
         } else {
         	processInfo.setReportType(instance.getReportType());
         }
+        processInfo.setReportSummary(getReportSummary());
         processInfo.setIsBatch(isBatch());
         if (isExecuteUsingSystemRole) {
             processInfo.setAD_Client_ID(0);
@@ -552,6 +554,24 @@ public class ProcessBuilder {
      */
     public String getReportExportFormat() {
     	return this.reportExportFormat;
+    }
+
+    /**
+     * Show the report as summary, overwrite the summary property of the print format
+     * @param reportSummary true to show only the summary, null to use the default of the print format
+     * @return
+     */
+    public ProcessBuilder withReportSummary(Boolean reportSummary) {
+        this.reportSummary = reportSummary;
+        return this;
+    }
+
+    /**
+     * Get report summary
+     * @return null when the default of the print format must be used
+     */
+    public Boolean getReportSummary() {
+        return this.reportSummary;
     }
 
     /**

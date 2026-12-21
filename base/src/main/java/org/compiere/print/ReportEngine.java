@@ -909,10 +909,14 @@ queued-job-count = 0  (class javax.print.attribute.standard.QueuedJobCount)
 			query.addRestriction(whereClause);
 		}
 
-		//	FR [ 295 ]
-		ReportEngine re = new ReportEngine(ctx, format, query, info, pi.getTransactionName());
+		//	FR [ 295 ], without query to load the data once the summary is set
+		ReportEngine re = new ReportEngine(ctx, format, null, info, pi.getTransactionName());
 		//	Set Process Information
 		re.setProcessInfo(pi);
+		if (pi.getReportSummary() != null) {
+			re.setSummary(pi.getReportSummary());
+		}
+		re.setQuery(query);	//	loads Data
 		return re;
 	}	//	get
 	

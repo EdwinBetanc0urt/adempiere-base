@@ -246,7 +246,12 @@ public class ServerReportCtl {
 			String TableName = MTable.getTableName(ctx, format.getAD_Table_ID());
 			MQuery query = MQuery.get (ctx, processInfo.getAD_PInstance_ID(), TableName);
 			PrintInfo info = new PrintInfo(processInfo);
-			re = new ReportEngine(ctx, format, query, info);
+			//	Without query to load the data once the summary is set
+			re = new ReportEngine(ctx, format, null, info);
+			if (processInfo.getReportSummary() != null) {
+				re.setSummary(processInfo.getReportSummary());
+			}
+			re.setQuery(query);	//	loads Data
 			createOutput(re, processInfo, null);
 			return true;
 		}

@@ -170,6 +170,8 @@ public class ProcessInfo implements Serializable
 	private File 				reportAsFile = null;
 
 	private String 				reportType = null;
+	/**	Show report as summary, null to use the default of the print format	*/
+	private Boolean			reportSummary = null;
 	
 	private String 				drillSource = null;
 
@@ -1421,6 +1423,22 @@ public class ProcessInfo implements Serializable
 	public String getReportType()
 	{
 		return reportType;
+	}
+
+	/**
+	 * Set report summary, overwrite the summary property of the print format
+	 * @param reportSummary true to show only the summary, null to use the default of the print format
+	 */
+	public void setReportSummary(Boolean reportSummary) {
+		this.reportSummary = reportSummary;
+	}
+
+	/**
+	 * Get report summary
+	 * @return null when the default of the print format must be used
+	 */
+	public Boolean getReportSummary() {
+		return reportSummary;
 	}
 
 	public String getDrillSource() {
