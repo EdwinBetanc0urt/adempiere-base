@@ -90,9 +90,11 @@ public class RequisitionReceiptSearch extends RequisitionReceiptSearchAbstract {
 				+ " rl.AD_Org_ID, rl.M_Product_ID, p.C_UOM_ID, rl.Qty, " + getReceivedQuantitySql("rl") + ","
 				+ " rfl.C_RfQ_ID, rl.C_RfQLine_ID, ol.C_Order_ID, ol.C_OrderLine_ID, o.C_BPartner_ID,"
 				+ " ol.QtyOrdered, ol.QtyDelivered, " + getDraftReceiptQuantitySql("ol") + ","
-				+ " CASE WHEN " + rowFilter + " THEN 'Y' ELSE 'N' END"
+				+ " CASE WHEN " + rowFilter + " THEN 'Y' ELSE 'N' END,"
+				+ " CASE WHEN w.AD_Org_ID = rl.AD_Org_ID THEN w.M_Warehouse_ID ELSE 0 END"
 				+ " FROM M_RequisitionLine rl"
 				+ " INNER JOIN M_Requisition r ON (r.M_Requisition_ID = rl.M_Requisition_ID)"
+				+ " LEFT JOIN M_Warehouse w ON (w.M_Warehouse_ID = r.M_Warehouse_ID)"
 				+ " INNER JOIN M_Product p ON (p.M_Product_ID = rl.M_Product_ID)"
 				+ " INNER JOIN C_RfQLine rfl ON (rfl.C_RfQLine_ID = rl.C_RfQLine_ID)"
 				+ " INNER JOIN C_OrderLine ol ON (ol.C_RfQLine_ID = rl.C_RfQLine_ID AND ol.M_Product_ID = rl.M_Product_ID)"
@@ -175,8 +177,10 @@ public class RequisitionReceiptSearch extends RequisitionReceiptSearchAbstract {
 	private void insert(Candidate candidate, BigDecimal quantityToReceive) {
 		int clientId = Env.getAD_Client_ID(getCtx());
 		int userId = getAD_User_ID();
-		int warehouseId = warehouseByOrg.computeIfAbsent(candidate.orgId,
-				orgId -> MOrgInfo.get(getCtx(), orgId, get_TrxName()).getM_Warehouse_ID());
+		int warehouseId = candidate.warehouseId > 0
+				? candidate.warehouseId
+				: warehouseByOrg.computeIfAbsent(candidate.orgId,
+						orgId -> MOrgInfo.get(getCtx(), orgId, get_TrxName()).getM_Warehouse_ID());
 		DB.executeUpdateEx("INSERT INTO " + TABLE_NAME + " (T_RequisitionReceipt_ID, AD_PInstance_ID,"
 						+ " AD_Client_ID, AD_Org_ID, IsActive, Created, CreatedBy, Updated, UpdatedBy, UUID,"
 						+ " R_Request_ID, M_Requisition_ID, M_RequisitionLine_ID, C_RfQ_ID, C_RfQLine_ID,"
@@ -220,6 +224,7 @@ public class RequisitionReceiptSearch extends RequisitionReceiptSearchAbstract {
 		private final BigDecimal delivered;
 		private final BigDecimal draftReceived;
 		private final boolean isMatch;
+		private final int warehouseId;
 
 		private Candidate(ResultSet resultSet) throws Exception {
 			requisitionLineId = resultSet.getInt(1);
@@ -239,6 +244,7 @@ public class RequisitionReceiptSearch extends RequisitionReceiptSearchAbstract {
 			delivered = valueOrZero(resultSet.getBigDecimal(15));
 			draftReceived = valueOrZero(resultSet.getBigDecimal(16));
 			isMatch = "Y".equals(resultSet.getString(17));
+			warehouseId = resultSet.getInt(18);
 		}
 
 		private BigDecimal getRequisitionPending() {

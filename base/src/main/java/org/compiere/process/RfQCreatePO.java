@@ -278,6 +278,7 @@ public class RfQCreatePO extends RfQCreatePOAbstract {
 	{
 		if (Util.isEmpty(getDocAction(), true))
 			return;
+		order.setDocAction(getDocAction());
 		if (!order.processIt(getDocAction()))
 			throw new AdempiereException(order.getDocumentNo() + ": " + order.getProcessMsg());
 		order.saveEx();
