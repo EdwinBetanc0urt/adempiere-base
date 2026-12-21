@@ -1201,7 +1201,7 @@ public class MLookupFactory
 					embeddedSQL = getLookup_TableDirEmbed(language, ldc.ColumnName, TableName, ldc.ColumnSQL);
 				else
 					embeddedSQL = getLookup_TableDirEmbed(language, ldc.ColumnName, TableName);
-				embedSQL.append("NVL(").append(getEmbeddedSubQuery(embeddedSQL)).append(",'')");
+				embedSQL.append("NVL(").append(getEmbeddedSubQuery(embeddedSQL)).append(", '')");
 			}
 			//	Table or Search - teo_sarca [ 1714261 ]
 			else if ((ldc.DisplayType == DisplayType.Search || ldc.DisplayType == DisplayType.Table) && ldc.AD_Reference_ID > 0)
@@ -1212,7 +1212,7 @@ public class MLookupFactory
 				else
 					embeddedSQL = getLookup_TableEmbed (language, ldc.ColumnName, TableName, ldc.AD_Reference_ID);
 				//	a record without reference value must not empty the whole identifier
-				embedSQL.append("NVL(").append(getEmbeddedSubQuery(embeddedSQL)).append(",'')");
+				embedSQL.append("NVL(").append(getEmbeddedSubQuery(embeddedSQL)).append(", '')");
 			}
 			//	ID
 			else if (DisplayType.isID(ldc.DisplayType))
