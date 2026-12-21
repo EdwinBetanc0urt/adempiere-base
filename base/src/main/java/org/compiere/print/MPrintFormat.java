@@ -19,6 +19,7 @@ package org.compiere.print;
 import org.adempiere.core.domains.models.X_AD_PrintFormat;
 import org.compiere.model.MClient;
 import org.compiere.model.MQuery;
+import org.compiere.model.Query;
 import org.compiere.model.MRole;
 import org.compiere.util.CCache;
 import org.compiere.util.CLogger;
@@ -868,36 +869,18 @@ public class MPrintFormat extends X_AD_PrintFormat
 	 *	@param ctx context
 	 *	@param AD_ReportView_ID id or 0
 	 *	@param AD_Table_ID id or 0
+	 *	Only active print formats of system or of the session client, the client ones first.
 	 *	@return first print format found or null
 	 */
 	static public MPrintFormat get (Properties ctx, int AD_ReportView_ID, int AD_Table_ID)
 	{
-		MPrintFormat retValue = null;
-		PreparedStatement pstmt = null;
-		ResultSet rs = null;
-		String sql = "SELECT * FROM AD_PrintFormat WHERE ";
-		if (AD_ReportView_ID > 0)
-			sql += "AD_ReportView_ID=?";
-		else
-			sql += "AD_Table_ID=?";
-		sql += " ORDER BY IsDefault DESC"; 
-		try
-		{
-			pstmt = DB.prepareStatement (sql, null);
-			pstmt.setInt (1, AD_ReportView_ID > 0 ? AD_ReportView_ID : AD_Table_ID);
-			rs = pstmt.executeQuery ();
-			if (rs.next ())
-				retValue = new MPrintFormat (ctx, rs, null);
-		}
-		catch (Exception e)
-		{
-			s_log.log(Level.SEVERE, sql, e);
-		}
-		finally {
-			DB.close(rs, pstmt);
-			rs = null; pstmt = null;
-		}
-		return retValue;
+		String whereClause = AD_ReportView_ID > 0 ? COLUMNNAME_AD_ReportView_ID + " = ?" : COLUMNNAME_AD_Table_ID + " = ?";
+		whereClause += " AND " + COLUMNNAME_AD_Client_ID + " IN (0, ?)";
+		return new Query(ctx, Table_Name, whereClause, null)
+			.setParameters(AD_ReportView_ID > 0 ? AD_ReportView_ID : AD_Table_ID, Env.getAD_Client_ID(ctx))
+			.setOnlyActiveRecords(true)
+			.setOrderBy(COLUMNNAME_AD_Client_ID + " DESC, " + COLUMNNAME_IsDefault + " DESC")
+			.first();
 	}	//	get
 
 	/**
