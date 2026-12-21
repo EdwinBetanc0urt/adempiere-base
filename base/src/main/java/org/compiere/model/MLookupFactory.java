@@ -1017,8 +1017,7 @@ public class MLookupFactory
 					embeddedSQL = getLookup_TableDirEmbed(language, ldc.ColumnName, TableName, ldc.ColumnSQL);
 				else
 					embeddedSQL = getLookup_TableDirEmbed(language, ldc.ColumnName, TableName);
-				if (embeddedSQL != null)
-					displayColumn.append("(").append(embeddedSQL).append(")");
+				displayColumn.append(getEmbeddedSubQuery(embeddedSQL));
 			}
 			//	Table or Search
 			else if (ldc.DisplayType == DisplayType.Table || (ldc.DisplayType == DisplayType.Search && ldc.AD_Reference_ID > 0))
@@ -1028,8 +1027,7 @@ public class MLookupFactory
 					embeddedSQL = getLookup_TableEmbed (language, ldc.ColumnSQL, TableName, ldc.AD_Reference_ID);
 				else
 					embeddedSQL = getLookup_TableEmbed (language, ldc.ColumnName, TableName, ldc.AD_Reference_ID);
-				if (embeddedSQL != null)
-					displayColumn.append("(").append(embeddedSQL).append(")");
+				displayColumn.append(getEmbeddedSubQuery(embeddedSQL));
 			}
 			//  number
 			else if (DisplayType.isNumeric(ldc.DisplayType))
@@ -1075,6 +1073,19 @@ public class MLookupFactory
 		return lInfo;
 	}	//	getLookup_TableDir
 
+
+	/**
+	 * Get an embedded lookup SQL as a sub query to concatenate in an identifier,
+	 * or NULL when there is no embedded lookup (table without identifiers or reference without table)
+	 * @param embeddedSQL embedded lookup SQL
+	 * @return (embeddedSQL) or NULL
+	 */
+	private static String getEmbeddedSubQuery(String embeddedSQL) {
+		if (Util.isEmpty(embeddedSQL, true)) {
+			return "NULL";
+		}
+		return "(" + embeddedSQL + ")";
+	}	//	getEmbeddedSubQuery
 
 	/**
 	 *  Get embedded SQL for TableDir Lookup
@@ -1190,7 +1201,7 @@ public class MLookupFactory
 					embeddedSQL = getLookup_TableDirEmbed(language, ldc.ColumnName, TableName, ldc.ColumnSQL);
 				else
 					embeddedSQL = getLookup_TableDirEmbed(language, ldc.ColumnName, TableName);
-				embedSQL.append("NVL((").append(embeddedSQL).append("),'')");
+				embedSQL.append("NVL(").append(getEmbeddedSubQuery(embeddedSQL)).append(",'')");
 			}
 			//	Table or Search - teo_sarca [ 1714261 ]
 			else if ((ldc.DisplayType == DisplayType.Search || ldc.DisplayType == DisplayType.Table) && ldc.AD_Reference_ID > 0)
@@ -1200,8 +1211,8 @@ public class MLookupFactory
 					embeddedSQL = getLookup_TableEmbed (language, ldc.ColumnSQL, TableName, ldc.AD_Reference_ID);
 				else
 					embeddedSQL = getLookup_TableEmbed (language, ldc.ColumnName, TableName, ldc.AD_Reference_ID);
-				if (embeddedSQL != null)
-					embedSQL.append("(").append(embeddedSQL).append(")");				
+				//	a record without reference value must not empty the whole identifier
+				embedSQL.append("NVL(").append(getEmbeddedSubQuery(embeddedSQL)).append(",'')");
 			}
 			//	ID
 			else if (DisplayType.isID(ldc.DisplayType))
