@@ -52,7 +52,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinWorkerThread;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -256,7 +255,6 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 				final AtomicInteger processOk = new AtomicInteger();
 				final AtomicInteger processErr = new AtomicInteger();
 				if (!allInvoiceIds.isEmpty()) {
-					final AtomicBoolean hasError = new AtomicBoolean();
 					// Capture the gRPC context of the caller thread; workers
 					// re-attach it so Env.getCtx() returns the real Properties.
 					final io.grpc.Context grpcCtx = io.grpc.Context.current();
@@ -280,17 +278,24 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 									recomputeInvoiceHeader(invoice, trx);
 									invoice.setIsBulkComplete(true);
 									invoice.setDocAction(documentAction);
-									invoice.processIt(documentAction);
+									boolean isOk = invoice.processIt(documentAction);
+									String processMsg = invoice.getProcessMsg();
 									invoice.saveEx();
 									invoice.load(trx);
-									processOk.incrementAndGet();
+									if (isOk) {
+										processOk.incrementAndGet();
+									} else {
+										processErr.incrementAndGet();
+										errorMsgMap.computeIfAbsent(
+												(processMsg == null ? "@ProcessFailed@" : processMsg) + " @Qty@: ",
+												k -> new LongAdder()).increment();
+									}
 									MDocType docType = (MDocType) invoice.getC_DocTypeTarget();
-									String key = "OK | " + docType.getName() + " "
+									String key = (isOk ? "OK | " : "@Error@ ") + docType.getName() + " "
 											+ invoice.getDocStatusName() + " @Qty@: ";
 									resultMsgMap.computeIfAbsent(key, k -> new LongAdder()).increment();
 								})).run();
 							} catch (Exception e) {
-								hasError.set(true);
 								processErr.incrementAndGet();
 								try {
 									MInvoice invoice = new MInvoice(getCtx(), invId, null);
@@ -374,13 +379,11 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 									"@Error@ @C_BPartner_ID@ @Qty@: " + bpErr.get());
 						}
 					}
+				}
 
-					// Close the batch only on a clean Complete run.
-					if (!hasError.get() && DocumentEngine.ACTION_Complete.equals(documentAction)) {
-						batch.load(null);
-						batch.setProcessed(true);
-						batch.saveEx();
-					}
+				// Close the batch only when the action was a full Complete.
+				if (DocumentEngine.ACTION_Complete.equals(documentAction)) {
+					ProcessInvoicesFromBatch.closeBatchIfCompleted(batch);
 				}
 			}
 			for (Map.Entry<String, LongAdder> entry : resultMsgMap.entrySet()) {
