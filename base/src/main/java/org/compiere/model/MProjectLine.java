@@ -28,12 +28,15 @@ import java.math.RoundingMode;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntUnaryOperator;
 import java.util.logging.Level;
 
 /**
@@ -249,6 +252,7 @@ public class MProjectLine extends X_C_ProjectLine
 				}
 			}
 		}
+		validateParentLoop();
 		MProject project = MProject.getById(getCtx(), getC_Project_ID(), get_TrxName());
 		if(newRecord) {
 			if(project != null) {
@@ -431,6 +435,53 @@ public class MProjectLine extends X_C_ProjectLine
 
 		return true;
 	}	//	beforeSave
+
+	/**
+	 * 	Validate that the parent hierarchy of this line has no loop.
+	 * 	The amounts are rolled up from each line to its parent, a loop makes that roll up endless.
+	 */
+	private void validateParentLoop()
+	{
+		if (getParent_ID() <= 0)
+			return;
+		int loopLineId = findParentLoop(getC_ProjectLine_ID(), getParent_ID(),
+			lineId -> DB.getSQLValueEx(get_TrxName(),
+				"SELECT Parent_ID FROM C_ProjectLine WHERE C_ProjectLine_ID = ?", lineId));
+		if (loopLineId <= 0)
+			return;
+		int lineNo = getLine();
+		String lineName = getName();
+		if (loopLineId != getC_ProjectLine_ID())
+		{
+			MProjectLine loopLine = new MProjectLine(getCtx(), loopLineId, get_TrxName());
+			lineNo = loopLine.getLine();
+			lineName = loopLine.getName();
+		}
+		throw new AdempiereException("@ProjectLineLoopDetected@: " + lineNo
+			+ (lineName == null ? "" : " - " + lineName));
+	}	//	validateParentLoop
+
+	/**
+	 * 	Climb the parents of a line looking for a loop
+	 *	@param lineId line to validate, zero if it is new
+	 *	@param parentId parent to set on the line
+	 *	@param parentLookup saved parent of a line, zero or negative if it has no parent
+	 *	@return first line found twice on the hierarchy, zero if there is no loop
+	 */
+	static int findParentLoop(int lineId, int parentId, IntUnaryOperator parentLookup)
+	{
+		Set<Integer> visitedLines = new HashSet<>();
+		if (lineId > 0)
+			visitedLines.add(lineId);
+		int currentId = parentId;
+		while (currentId > 0)
+		{
+			if (!visitedLines.add(currentId))
+				return currentId;
+			currentId = parentLookup.applyAsInt(currentId);
+		}
+		return 0;
+	}	//	findParentLoop
 	
 		
 	/**
