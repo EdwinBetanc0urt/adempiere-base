@@ -1423,21 +1423,13 @@ public class MInvoice extends X_C_Invoice implements DocAction , DocumentReversa
 				+ "INNER JOIN C_Order o ON (o.C_Order_ID = ol.C_Order_ID) "
 				+ "WHERE il.C_Invoice_ID = ? AND o.DateAcct > ? "
 				+ "ORDER BY o.DocumentNo";
-		PreparedStatement pstmt = null;
-		ResultSet rs = null;
-		try {
-			pstmt = DB.prepareStatement(sql, get_TrxName());
-			pstmt.setInt(1, getC_Invoice_ID());
-			pstmt.setTimestamp(2, getDateAcct());
-			rs = pstmt.executeQuery();
-			while (rs.next()) {
-				orderErrors.putIfAbsent(rs.getString(1), rs.getTimestamp(2));
+		DB.runResultSet(get_TrxName(), sql, List.of(getC_Invoice_ID(), getDateAcct()), resultSet -> {
+			while (resultSet.next()) {
+				orderErrors.putIfAbsent(resultSet.getString(1), resultSet.getTimestamp(2));
 			}
-		} catch (SQLException e) {
-			throw new DBException(e, sql);
-		} finally {
-			DB.close(rs, pstmt);
-		}
+		}).onFailure(throwable -> {
+			throw new AdempiereException(throwable);
+		});
 		if(!orderErrors.isEmpty()) {
 			StringBuilder errors = new StringBuilder();
 			errors.append("@InvoiceDateAcctBad@").append(Env.NL);
