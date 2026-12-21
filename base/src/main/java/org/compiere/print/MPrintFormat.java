@@ -876,11 +876,17 @@ public class MPrintFormat extends X_AD_PrintFormat
 	{
 		String whereClause = AD_ReportView_ID > 0 ? COLUMNNAME_AD_ReportView_ID + " = ?" : COLUMNNAME_AD_Table_ID + " = ?";
 		whereClause += " AND " + COLUMNNAME_AD_Client_ID + " IN (0, ?)";
-		return new Query(ctx, Table_Name, whereClause, null)
+		return new Query(
+			ctx,
+			Table_Name,
+			whereClause,
+			null
+		)
 			.setParameters(AD_ReportView_ID > 0 ? AD_ReportView_ID : AD_Table_ID, Env.getAD_Client_ID(ctx))
 			.setOnlyActiveRecords(true)
 			.setOrderBy(COLUMNNAME_AD_Client_ID + " DESC, " + COLUMNNAME_IsDefault + " DESC")
-			.first();
+			.first()
+		;
 	}	//	get
 
 	/**
