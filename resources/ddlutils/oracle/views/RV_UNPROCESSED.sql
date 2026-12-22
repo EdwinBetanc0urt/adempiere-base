@@ -16,7 +16,8 @@ CREATE OR REPLACE VIEW RV_UNPROCESSED
    POSTED,
    PROCESSING,
    PROCESSED,
-   DOCSTATUS
+   DOCSTATUS,
+   UUID
 )
 AS
    SELECT   AD_Client_ID,
@@ -35,7 +36,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   GL_JOURNAL
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -78,7 +80,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   C_INVOICE
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -98,7 +101,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   M_INOUT
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -118,7 +122,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   M_INVENTORY
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -138,7 +143,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   M_MOVEMENT
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -178,7 +184,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   C_CASH
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -198,7 +205,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   C_PAYMENT
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -218,7 +226,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   C_ALLOCATIONHDR
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -238,7 +247,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   C_BANKSTATEMENT
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -298,7 +308,8 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   C_ORDER
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
    UNION
@@ -318,6 +329,7 @@ AS
             posted,
             processing,
             processed,
-            docstatus
+            docstatus,
+            UUID
      FROM   M_REQUISITION
     WHERE   DocStatus NOT IN ('CO','CL','VO','RE');

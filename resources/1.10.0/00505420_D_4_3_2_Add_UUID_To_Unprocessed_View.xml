@@ -1,0 +1,573 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="D" Name="Add_UUID_To_Unprocessed_View" ReleaseNo="4.3.2" SeqNo="505420">
+    <Comments>Add UUID to the view RV_Unprocessed, required by the web to identify the records of the Unprocessed Documents windows</Comments>
+    <Step DBType="Postgres" Parse="Y" SeqNo="10" StepType="SQL">
+      <SQLStatement>DROP VIEW IF EXISTS RV_Unprocessed;
+CREATE OR REPLACE VIEW RV_Unprocessed
+(
+   AD_CLIENT_ID,
+   AD_ORG_ID,
+   CREATED,
+   CREATEDBY,
+   UPDATED,
+   UPDATEDBY,
+   ISACTIVE,
+   DOCUMENTNO,
+   DATEDOC,
+   DATEACCT,
+   AD_TABLE_ID,
+   RECORD_ID,
+   ISSOTRX,
+   POSTED,
+   PROCESSING,
+   PROCESSED,
+   DOCSTATUS,
+   UUID
+)
+AS
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateDoc,
+            DateAcct,
+            224 AS AD_Table_ID,
+            GL_Journal_ID AS Record_ID,
+            'N' AS IsSOTrx,
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   GL_JOURNAL
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateInvoiced,
+            DateAcct,
+            318,
+            C_Invoice_ID,
+            IsSOTrx,
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   C_INVOICE
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            MovementDate,
+            DateAcct,
+            319,
+            M_InOut_ID,
+            IsSOTrx,
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   M_INOUT
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            MovementDate,
+            MovementDate,
+            321,
+            M_Inventory_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   M_INVENTORY
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            MovementDate,
+            MovementDate,
+            323,
+            M_Movement_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   M_MOVEMENT
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            NAME,
+            StatementDate,
+            DateAcct,
+            407,
+            C_Cash_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   C_CASH
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateTrx,
+            DateTrx,
+            335,
+            C_Payment_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   C_PAYMENT
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateTrx,
+            DateTrx,
+            735,
+            C_AllocationHdr_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   C_ALLOCATIONHDR
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            NAME,
+            StatementDate,
+            StatementDate,
+            392,
+            C_BankStatement_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   C_BANKSTATEMENT
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateOrdered,
+            DateAcct,
+            259,
+            C_Order_ID,
+            IsSOTrx,
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   C_ORDER
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateRequired,
+            DateRequired,
+            702,
+            M_Requisition_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus,
+            UUID
+     FROM   M_REQUISITION
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE');</SQLStatement>
+      <RollbackStatement>DROP VIEW IF EXISTS RV_Unprocessed;
+CREATE OR REPLACE VIEW RV_Unprocessed
+(
+   AD_CLIENT_ID,
+   AD_ORG_ID,
+   CREATED,
+   CREATEDBY,
+   UPDATED,
+   UPDATEDBY,
+   ISACTIVE,
+   DOCUMENTNO,
+   DATEDOC,
+   DATEACCT,
+   AD_TABLE_ID,
+   RECORD_ID,
+   ISSOTRX,
+   POSTED,
+   PROCESSING,
+   PROCESSED,
+   DOCSTATUS
+)
+AS
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateDoc,
+            DateAcct,
+            224 AS AD_Table_ID,
+            GL_Journal_ID AS Record_ID,
+            'N' AS IsSOTrx,
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   GL_JOURNAL
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateInvoiced,
+            DateAcct,
+            318,
+            C_Invoice_ID,
+            IsSOTrx,
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   C_INVOICE
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            MovementDate,
+            DateAcct,
+            319,
+            M_InOut_ID,
+            IsSOTrx,
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   M_INOUT
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            MovementDate,
+            MovementDate,
+            321,
+            M_Inventory_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   M_INVENTORY
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            MovementDate,
+            MovementDate,
+            323,
+            M_Movement_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   M_MOVEMENT
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            NAME,
+            StatementDate,
+            DateAcct,
+            407,
+            C_Cash_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   C_CASH
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateTrx,
+            DateTrx,
+            335,
+            C_Payment_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   C_PAYMENT
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateTrx,
+            DateTrx,
+            735,
+            C_AllocationHdr_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   C_ALLOCATIONHDR
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            NAME,
+            StatementDate,
+            StatementDate,
+            392,
+            C_BankStatement_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   C_BANKSTATEMENT
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateOrdered,
+            DateAcct,
+            259,
+            C_Order_ID,
+            IsSOTrx,
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   C_ORDER
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE')
+   UNION
+   SELECT   AD_Client_ID,
+            AD_Org_ID,
+            Created,
+            CreatedBy,
+            Updated,
+            UpdatedBy,
+            IsActive,
+            DocumentNo,
+            DateRequired,
+            DateRequired,
+            702,
+            M_Requisition_ID,
+            'N',
+            posted,
+            processing,
+            processed,
+            docstatus
+     FROM   M_REQUISITION
+    WHERE   DocStatus NOT IN ('CO','CL','VO','RE');</RollbackStatement>
+    </Step>
+    <Step SeqNo="20" StepType="AD">
+      <PO AD_Table_ID="101" Action="I" Record_ID="212718" Table="AD_Column">
+        <Data AD_Column_ID="50218" Column="MandatoryLogic" isNewNull="true"/>
+        <Data AD_Column_ID="110" Column="Version">0</Data>
+        <Data AD_Column_ID="13448" Column="ColumnSQL" isNewNull="true"/>
+        <Data AD_Column_ID="116" Column="ColumnName">UUID</Data>
+        <Data AD_Column_ID="112" Column="Description">Immutable Universally Unique Identifier</Data>
+        <Data AD_Column_ID="548" Column="IsActive">true</Data>
+        <Data AD_Column_ID="90939" Column="AD_Image_ID" isNewNull="true"/>
+        <Data AD_Column_ID="549" Column="Created">2026-12-22 18:00:00.000</Data>
+        <Data AD_Column_ID="3388" Column="ValueMin" isNewNull="true"/>
+        <Data AD_Column_ID="551" Column="Updated">2026-12-22 18:00:00.000</Data>
+        <Data AD_Column_ID="3389" Column="ValueMax" isNewNull="true"/>
+        <Data AD_Column_ID="109" Column="AD_Column_ID">212718</Data>
+        <Data AD_Column_ID="126" Column="IsIdentifier">false</Data>
+        <Data AD_Column_ID="111" Column="Name">Immutable Universally Unique Identifier</Data>
+        <Data AD_Column_ID="124" Column="IsMandatory">false</Data>
+        <Data AD_Column_ID="125" Column="IsTranslated">false</Data>
+        <Data AD_Column_ID="117" Column="DefaultValue" isNewNull="true"/>
+        <Data AD_Column_ID="1179" Column="VFormat" isNewNull="true"/>
+        <Data AD_Column_ID="120" Column="IsParent">false</Data>
+        <Data AD_Column_ID="6244" Column="IsSelectionColumn">false</Data>
+        <Data AD_Column_ID="6483" Column="IsSyncDatabase">N</Data>
+        <Data AD_Column_ID="119" Column="IsKey">false</Data>
+        <Data AD_Column_ID="6245" Column="ReadOnlyLogic" isNewNull="true"/>
+        <Data AD_Column_ID="56352" Column="FormatPattern" isNewNull="true"/>
+        <Data AD_Column_ID="113" Column="Help" isNewNull="true"/>
+        <Data AD_Column_ID="3360" Column="IsUpdateable">false</Data>
+        <Data AD_Column_ID="1692" Column="Callout" isNewNull="true"/>
+        <Data AD_Column_ID="11617" Column="IsAlwaysUpdateable">false</Data>
+        <Data AD_Column_ID="128" Column="IsEncrypted">N</Data>
+        <Data AD_Column_ID="54358" Column="InfoFactoryClass" isNewNull="true"/>
+        <Data AD_Column_ID="56187" Column="IsAllowLogging">false</Data>
+        <Data AD_Column_ID="56149" Column="IsAutocomplete">false</Data>
+        <Data AD_Column_ID="68024" Column="IsRange">false</Data>
+        <Data AD_Column_ID="62199" Column="IsAllowCopy">false</Data>
+        <Data AD_Column_ID="127" Column="SeqNo">0</Data>
+        <Data AD_Column_ID="6482" Column="EntityType">D</Data>
+        <Data AD_Column_ID="359" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="360" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="59702" Column="AD_Chart_ID" isNewNull="true"/>
+        <Data AD_Column_ID="114" Column="AD_Table_ID">53221</Data>
+        <Data AD_Column_ID="550" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2608" Column="AD_Element_ID">59595</Data>
+        <Data AD_Column_ID="227" Column="AD_Reference_Value_ID" isNewNull="true"/>
+        <Data AD_Column_ID="115" Column="AD_Val_Rule_ID" isNewNull="true"/>
+        <Data AD_Column_ID="118" Column="FieldLength">36</Data>
+        <Data AD_Column_ID="226" Column="AD_Reference_ID">10</Data>
+        <Data AD_Column_ID="552" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84306" Column="UUID">eea08802-a147-4377-bfac-af860a653b7c</Data>
+        <Data AD_Column_ID="3369" Column="AD_Process_ID" isNewNull="true"/>
+        <Data AD_Column_ID="92541" Column="RequiresSync">false</Data>
+        <Data AD_Column_ID="92542" Column="NameOldValue" isNewNull="true"/>
+      </PO>
+    </Step>
+    <Step SeqNo="21" StepType="AD">
+      <PO AD_Table_ID="752" Action="I" Record_ID="212718" Table="AD_Column_Trl">
+        <Data AD_Column_ID="12960" Column="Created">2026-12-22 18:00:00.000</Data>
+        <Data AD_Column_ID="12959" Column="IsActive">true</Data>
+        <Data AD_Column_ID="12952" Column="Updated">2026-12-22 18:00:00.000</Data>
+        <Data AD_Column_ID="12955" Column="AD_Column_ID">212718</Data>
+        <Data AD_Column_ID="12954" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="12957" Column="Name">Identificador Universal Único Inmutable</Data>
+        <Data AD_Column_ID="12961" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="12951" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="12958" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="12956" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="12953" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="84310" Column="UUID">bc1e5702-2ba8-4d87-bec8-33253da0cc22</Data>
+      </PO>
+    </Step>
+  </Migration>
+</Migrations>
