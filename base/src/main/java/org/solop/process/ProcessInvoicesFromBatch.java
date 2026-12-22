@@ -35,11 +35,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.stream.Collectors;
 
 /**
  * Process: complete invoices of a C_InvoiceBatch in parallel.
@@ -47,8 +46,8 @@ import java.util.concurrent.atomic.LongAdder;
  * Mirrors phase 3 of {@link GenerateInvoiceFromBatch}:
  * <ul>
  *   <li>validates the batch is fully generated before processing</li>
- *   <li>completes each invoice inside its own transaction, in parallel,
- *       using a dedicated ForkJoinPool sized to 2 x available cores</li>
+ *   <li>completes each invoice inside its own transaction, in parallel
+ *       (see {@link ParallelWorkers})</li>
  *   <li>uses {@code isBulkComplete} on MInvoice to skip per-invoice
  *       BPartner / AD_User updates during {@code completeIt()}</li>
  *   <li>recomputes the BPartner totals once per affected BP after all
@@ -59,12 +58,6 @@ import java.util.concurrent.atomic.LongAdder;
  */
 public class ProcessInvoicesFromBatch extends ProcessInvoicesFromBatchAbstract
 {
-	private static final String PERF_TAG = "[ProcessInvBatch-PERF]";
-
-	private static void perf(String msg) {
-		System.out.println(PERF_TAG + " " + msg);
-	}
-
 	/** Per-DocType / DocStatus counters, aggregated into addLog() at the end. */
 	private final ConcurrentMap<String, LongAdder> resultMsgMap = new ConcurrentHashMap<>();
 	/** Error-message counters (same message is collapsed into a single log row). */
@@ -146,25 +139,10 @@ public class ProcessInvoicesFromBatch extends ProcessInvoicesFromBatchAbstract
 			final AtomicInteger processErr = new AtomicInteger();
 			final AtomicBoolean hasError = new AtomicBoolean();
 			final String docAction = documentAction;
-			// Capture the gRPC context of the caller thread; workers re-attach it
-			// so Env.getCtx() returns the real Properties inside each task.
-			final io.grpc.Context grpcCtx = io.grpc.Context.current();
-
-			int parallelism = Math.max(4, Runtime.getRuntime().availableProcessors() * 2);
-			ForkJoinPool pool = new ForkJoinPool(parallelism,
-					p -> {
-						ForkJoinWorkerThread t = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(p);
-						t.setName("ProcessInvBatch-Worker-" + t.getPoolIndex());
-						return t;
-					},
-					null, false);
-			perf(String.format("PROCESS parallelism=%d  cores=%d",
-					parallelism, Runtime.getRuntime().availableProcessors()));
-
 			try {
-				pool.submit(() -> allInvoiceIds.parallelStream().forEach(invId -> {
+				ParallelWorkers.forEach("ProcessInvBatch", allInvoiceIds, invId -> {
 					try {
-						grpcCtx.wrap(() -> Trx.run(trx -> {
+						Trx.run(trx -> {
 							MInvoice invoice = new MInvoice(getCtx(), invId, trx);
 							// Recompute BEFORE enabling the bulk flag: if the recompute
 							// throws, the invoice stays consistent and the afterSave
@@ -180,7 +158,7 @@ public class ProcessInvoicesFromBatch extends ProcessInvoicesFromBatchAbstract
 							String key = "OK | " + docType.getName() + " "
 									+ invoice.getDocStatusName() + " @Qty@: ";
 							resultMsgMap.computeIfAbsent(key, k -> new LongAdder()).increment();
-						})).run();
+						});
 					} catch (Exception e) {
 						hasError.set(true);
 						processErr.incrementAndGet();
@@ -197,11 +175,9 @@ public class ProcessInvoicesFromBatch extends ProcessInvoicesFromBatchAbstract
 								e.getLocalizedMessage() + " @Qty@: ",
 								k -> new LongAdder()).increment();
 					}
-				})).get();
+				});
 			} catch (Exception e) {
 				throw new AdempiereException("@ProcessFailed@: " + e.getLocalizedMessage(), e);
-			} finally {
-				pool.shutdown();
 			}
 
 			int created = processOk.get();
@@ -217,25 +193,18 @@ public class ProcessInvoicesFromBatch extends ProcessInvoicesFromBatchAbstract
 			// Read BP from C_Invoice (not from C_InvoiceBatchLine): a model
 			// validator could have remapped the BP on the invoice header,
 			// and we need to recompute the BP that actually owns the invoice.
-			int[] affectedBPs = DB.getIDsEx(null,
+			List<Integer> affectedBPs = Arrays.stream(DB.getIDsEx(null,
 					"SELECT DISTINCT i.C_BPartner_ID FROM C_Invoice i "
 					+ "JOIN C_InvoiceBatchLine l ON l.C_Invoice_ID = i.C_Invoice_ID "
 					+ "WHERE l.C_InvoiceBatch_ID = ?",
-					getRecord_ID());
-			if (affectedBPs.length > 0) {
-				int bpParallelism = Math.max(4, Runtime.getRuntime().availableProcessors() * 2);
-				ForkJoinPool bpPool = new ForkJoinPool(bpParallelism,
-						p -> {
-							ForkJoinWorkerThread t = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(p);
-							t.setName("ProcessInvBatch-BP-Worker-" + t.getPoolIndex());
-							return t;
-						},
-						null, false);
+					getRecord_ID()))
+					.boxed().collect(Collectors.toList());
+			if (!affectedBPs.isEmpty()) {
 				final AtomicInteger bpErr = new AtomicInteger();
 				try {
-					bpPool.submit(() -> Arrays.stream(affectedBPs).parallel().forEach(bpId -> {
+					ParallelWorkers.forEach("ProcessInvBatch-BP", affectedBPs, bpId -> {
 						try {
-							grpcCtx.wrap(() -> Trx.run(trx -> {
+							Trx.run(trx -> {
 								// One transaction per BP so the parent process trx
 								// stays free of long-held locks.
 								MBPartner bp = new MBPartner(getCtx(), bpId, trx);
@@ -249,18 +218,16 @@ public class ProcessInvoicesFromBatch extends ProcessInvoicesFromBatchAbstract
 									if (firstSale != null) bp.setFirstSale(firstSale);
 								}
 								bp.saveEx();
-							})).run();
+							});
 						} catch (Exception e) {
 							bpErr.incrementAndGet();
 							errorMsgMap.computeIfAbsent(
 									"@C_BPartner_ID@ " + e.getLocalizedMessage() + " @Qty@: ",
 									k -> new LongAdder()).increment();
 						}
-					})).get();
+					});
 				} catch (Exception e) {
 					throw new AdempiereException("BP recompute failed: " + e.getLocalizedMessage(), e);
-				} finally {
-					bpPool.shutdown();
 				}
 				if (bpErr.get() > 0) {
 					addLog(0, null, null,

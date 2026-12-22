@@ -45,16 +45,16 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
+import java.util.stream.Collectors;
 
 /**
  * Process: generate invoices from a C_InvoiceBatch.
@@ -72,13 +72,13 @@ import java.util.concurrent.atomic.LongAdder;
  *       grouped by invoice so each task builds a full invoice's lines.
  *       Uses {@link MInvoiceLineBulk} to skip {@code updateHeaderTax()} on
  *       every save, plus an in-memory price-list cache.</li>
- *   <li><b>Phase 3</b> — complete each invoice in parallel on a dedicated
- *       {@link ForkJoinPool}. Totals are rebuilt once per invoice
- *       (see {@link #recomputeInvoiceHeader}) and the BPartner balance /
+ *   <li><b>Phase 3</b> — complete each invoice in parallel. Totals are
+ *       rebuilt once per invoice (see {@link #recomputeInvoiceHeader}) and the BPartner balance /
  *       life-time value is recomputed once per affected BP at the end
  *       (replaces the per-invoice deltas skipped by
  *       {@code MInvoice.isBulkComplete}).</li>
  * </ol>
+ * Every parallel phase runs through {@link ParallelWorkers}.
  */
 public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 {
@@ -157,7 +157,7 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 			List<int[]> keysToCreate = loadDistinctPendingKeys(invoiceIdByKey);
 			final AtomicInteger headersErr = new AtomicInteger();
 			if (!keysToCreate.isEmpty()) {
-				keysToCreate.parallelStream().forEach(row -> {
+				ParallelWorkers.forEach("GenInvBatch-P1", keysToCreate, row -> {
 					int bpId = row[0];
 					int locId = row[1];
 					int sampleLineId = row[2];
@@ -203,7 +203,7 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 			// parallel task produces a complete set of lines for one invoice.
 			Map<String, List<Integer>> linesByKey = loadPendingLinesGroupedByKey();
 			AtomicInteger lineErr = new AtomicInteger();
-			linesByKey.entrySet().parallelStream().forEach(entry -> {
+			ParallelWorkers.forEach("GenInvBatch-P2", linesByKey.entrySet(), entry -> {
 				String key = entry.getKey();
 				List<Integer> lineIds = entry.getValue();
 				Integer invId = invoiceIdByKey.get(key);
@@ -257,22 +257,10 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 				final AtomicInteger processErr = new AtomicInteger();
 				if (!allInvoiceIds.isEmpty()) {
 					final AtomicBoolean hasError = new AtomicBoolean();
-					// Capture the gRPC context of the caller thread; workers
-					// re-attach it so Env.getCtx() returns the real Properties.
-					final io.grpc.Context grpcCtx = io.grpc.Context.current();
-					// Dedicated DB-bound pool: 2 x cores, named worker threads.
-					int phase3Parallelism = Math.max(4, Runtime.getRuntime().availableProcessors() * 2);
-					ForkJoinPool phase3Pool = new ForkJoinPool(phase3Parallelism,
-							pool -> {
-								ForkJoinWorkerThread t = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
-								t.setName("GenInvBatch-P3-Worker-" + t.getPoolIndex());
-								return t;
-							},
-							null, false);
 					try {
-						phase3Pool.submit(() -> allInvoiceIds.parallelStream().forEach(invId -> {
+						ParallelWorkers.forEach("GenInvBatch-P3", allInvoiceIds, invId -> {
 							try {
-								grpcCtx.wrap(() -> Trx.run(trx -> {
+								Trx.run(trx -> {
 									MInvoice invoice = new MInvoice(getCtx(), invId, trx);
 									// Recompute BEFORE enabling the bulk flag: if the
 									// recompute throws, the invoice stays consistent
@@ -288,7 +276,7 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 									String key = "OK | " + docType.getName() + " "
 											+ invoice.getDocStatusName() + " @Qty@: ";
 									resultMsgMap.computeIfAbsent(key, k -> new LongAdder()).increment();
-								})).run();
+								});
 							} catch (Exception e) {
 								hasError.set(true);
 								processErr.incrementAndGet();
@@ -305,11 +293,9 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 										e.getLocalizedMessage() + " @Qty@: ",
 										k -> new LongAdder()).increment();
 							}
-						})).get();
+						});
 					} catch (Exception e) {
 						throw new AdempiereException("PHASE 3 failed: " + e.getLocalizedMessage(), e);
-					} finally {
-						phase3Pool.shutdown();
 					}
 					created = processOk.get();
 					if (processErr.get() > 0) {
@@ -323,26 +309,18 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 					// unallocated payments) and are the source of truth that
 					// replaces the per-invoice deltas skipped when
 					// MInvoice.isBulkComplete == true.
-					int[] affectedBPs = DB.getIDsEx(null,
+					List<Integer> affectedBPs = Arrays.stream(DB.getIDsEx(null,
 							"SELECT DISTINCT i.C_BPartner_ID FROM C_Invoice i "
 							+ "JOIN C_InvoiceBatchLine l ON l.C_Invoice_ID = i.C_Invoice_ID "
 							+ "WHERE l.C_InvoiceBatch_ID = ?",
-							getRecord_ID());
-					if (affectedBPs.length > 0) {
-						final io.grpc.Context bpGrpcCtx = io.grpc.Context.current();
-						int bpParallelism = Math.max(4, Runtime.getRuntime().availableProcessors() * 2);
-						ForkJoinPool bpPool = new ForkJoinPool(bpParallelism,
-								pool -> {
-									ForkJoinWorkerThread t = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
-									t.setName("GenInvBatch-BP-Worker-" + t.getPoolIndex());
-									return t;
-								},
-								null, false);
+							getRecord_ID()))
+							.boxed().collect(Collectors.toList());
+					if (!affectedBPs.isEmpty()) {
 						final AtomicInteger bpErr = new AtomicInteger();
 						try {
-							bpPool.submit(() -> java.util.Arrays.stream(affectedBPs).parallel().forEach(bpId -> {
+							ParallelWorkers.forEach("GenInvBatch-BP", affectedBPs, bpId -> {
 								try {
-									bpGrpcCtx.wrap(() -> Trx.run(trx -> {
+									Trx.run(trx -> {
 										// One transaction per BP so the parent process trx
 										// stays free of long-held locks.
 										MBPartner bp = new MBPartner(getCtx(), bpId, trx);
@@ -356,18 +334,16 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 											if (firstSale != null) bp.setFirstSale(firstSale);
 										}
 										bp.saveEx();
-									})).run();
+									});
 								} catch (Exception e) {
 									bpErr.incrementAndGet();
 									errorMsgMap.computeIfAbsent(
 											"@C_BPartner_ID@ " + e.getLocalizedMessage() + " @Qty@: ",
 											k -> new LongAdder()).increment();
 								}
-							})).get();
+							});
 						} catch (Exception e) {
 							throw new AdempiereException("BP recompute failed: " + e.getLocalizedMessage(), e);
-						} finally {
-							bpPool.shutdown();
 						}
 						if (bpErr.get() > 0) {
 							addLog(0, null, null,
