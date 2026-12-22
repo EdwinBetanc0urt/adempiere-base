@@ -442,6 +442,7 @@ public class ReportStarter implements ProcessCall, ClientProcess
             Connection conn = null;
             try {
             	conn = trx != null ? trx.getConnection() : getConnection();
+                convertToDeclaredTypes(params, jasperReport.getParameters());
                 jasperPrint = JasperFillManager.fillReport( jasperReport, params, conn);
                 if (reportData.isDirectPrint() && !processInfo.isPrintPreview())
                 {
@@ -942,6 +943,47 @@ public class ReportStarter implements ProcessCall, ClientProcess
             } else {
                 params.put(name, Integer.valueOf(((Number) value).intValue()));
             }
+        }
+    }
+
+    /**
+     * Convert numeric values to the type declared by the report template, which is the one Jasper
+     * requires when it binds the query. AD_PInstance_Para always returns numbers as BigDecimal.
+     */
+    static void convertToDeclaredTypes(Map<String, Object> params, JRParameter[] declaredParameters) {
+        if (declaredParameters == null) {
+            return;
+        }
+        for (JRParameter declared : declaredParameters) {
+            Object value = params.get(declared.getName());
+            if (!declared.isSystemDefined() && value instanceof Number) {
+                params.put(declared.getName(), convertNumber((Number) value, declared.getValueClassName()));
+            }
+        }
+    }
+
+    /**
+     * Convert a number to the given class name, any other class returns the same value
+     */
+    private static Object convertNumber(Number value, String className) {
+        if (value.getClass().getName().equals(className)) {
+            return value;
+        }
+        switch (className) {
+            case "java.lang.Integer":
+                return Integer.valueOf(value.intValue());
+            case "java.lang.Long":
+                return Long.valueOf(value.longValue());
+            case "java.lang.Short":
+                return Short.valueOf(value.shortValue());
+            case "java.lang.Double":
+                return Double.valueOf(value.doubleValue());
+            case "java.lang.Float":
+                return Float.valueOf(value.floatValue());
+            case "java.math.BigDecimal":
+                return new BigDecimal(value.toString());
+            default:
+                return value;
         }
     }
 
