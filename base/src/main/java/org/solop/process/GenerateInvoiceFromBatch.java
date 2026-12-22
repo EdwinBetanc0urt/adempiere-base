@@ -65,8 +65,8 @@ import java.util.concurrent.atomic.LongAdder;
  *   <li><b>Phase 0</b> — load pre-existing draft invoices of the batch
  *       (so a re-run reuses them) and resolve the default price list.</li>
  *   <li><b>Phase 1</b> — create one invoice header per
- *       (BPartner, Location) in parallel. Each created header is linked back
- *       to every pending batch line of the same key via a single SQL
+ *       (BPartner, Location, Document Type) in parallel. Each created
+ *       header is linked back to every pending batch line of the same key via a single SQL
  *       {@code UPDATE}.</li>
  *   <li><b>Phase 2</b> — insert the invoice lines, again in parallel but
  *       grouped by invoice so each task builds a full invoice's lines.
@@ -128,20 +128,7 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 			}
 			// Phase 0: reuse any draft invoices already linked to this batch
 			// (re-run safe) and resolve the default price list for fallbacks.
-			final ConcurrentMap<String, Integer> invoiceIdByKey = new ConcurrentHashMap<>();
-			// Read with null trx (autocommit / fresh connection) so the parent
-			// process trx does not stay idle during the long parallel phases
-			// (PostgreSQL idle_in_transaction_session_timeout would kill it).
-			List<Integer> existingInvoiceIds = new Query(getCtx(), MInvoice.Table_Name,
-					"C_Invoice_ID IN (SELECT DISTINCT C_Invoice_ID FROM C_InvoiceBatchLine"
-					+ " WHERE C_InvoiceBatch_ID = ? AND C_Invoice_ID IS NOT NULL)"
-					+ " AND DocStatus IN ('DR','IP','IN')", null)
-					.setParameters(getRecord_ID())
-					.getIDsAsList();
-			for (Integer invId : existingInvoiceIds) {
-				MInvoice inv = new MInvoice(getCtx(), invId, null);
-				invoiceIdByKey.put(inv.getC_BPartner_ID() + "|" + inv.getC_BPartner_Location_ID(), invId);
-			}
+			final ConcurrentMap<String, Integer> invoiceIdByKey = loadDraftInvoicesByKey();
 
 			final int defaultPriceListId = new Query(batch.getCtx(), MPriceList.Table_Name,
 					"IsDefault = 'Y' AND IsSOPriceList = ? AND C_Currency_ID = ?", null)
@@ -151,8 +138,8 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 					.setOrderBy("M_PriceList_ID")
 					.firstId();
 
-			// Phase 1: create one invoice header per (BPartner, Location) key
-			// that still has no invoice. Each successful header is linked back
+			// Phase 1: create one invoice header per (BPartner, Location,
+			// Document Type) key that still has no invoice. Each successful header is linked back
 			// to every pending batch line of its key with a single SQL update.
 			List<int[]> keysToCreate = loadDistinctPendingKeys(invoiceIdByKey);
 			final AtomicInteger headersErr = new AtomicInteger();
@@ -160,8 +147,9 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 				keysToCreate.parallelStream().forEach(row -> {
 					int bpId = row[0];
 					int locId = row[1];
-					int sampleLineId = row[2];
-					String key = bpId + "|" + locId;
+					int docTypeId = row[2];
+					int sampleLineId = row[3];
+					String key = getInvoiceKey(bpId, locId, docTypeId);
 					try {
 						Trx.run(trx -> {
 							MInvoiceBatchLine line = new MInvoiceBatchLineBulk(getCtx(), sampleLineId, trx);
@@ -185,8 +173,9 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 							DB.executeUpdateEx(
 									"UPDATE C_InvoiceBatchLine SET C_Invoice_ID = ? "
 									+ "WHERE C_InvoiceBatch_ID = ? AND C_BPartner_ID = ? AND C_BPartner_Location_ID = ? "
+									+ "AND C_DocType_ID = ? "
 									+ "AND C_Invoice_ID IS NULL AND C_InvoiceLine_ID IS NULL",
-									new Object[] { invoice.getC_Invoice_ID(), getRecord_ID(), bpId, locId },
+									new Object[] { invoice.getC_Invoice_ID(), getRecord_ID(), bpId, locId, docTypeId },
 									trx);
 							invoiceIdByKey.put(key, invoice.getC_Invoice_ID());
 						});
@@ -404,18 +393,54 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 		}
 	}
 
+	private static String getInvoiceKey(int bpId, int locId, int docTypeId) {
+		return bpId + "|" + locId + "|" + docTypeId;
+	}
+
 	/**
-	 * Returns the distinct (C_BPartner_ID, C_BPartner_Location_ID) keys of
-	 * the batch that still have pending lines and no pre-existing invoice in
+	 * Maps the key of every batch line already linked to a draft invoice to
+	 * that invoice, so a re-run keeps adding lines to it.
+	 */
+	private ConcurrentMap<String, Integer> loadDraftInvoicesByKey() {
+		String sql = "SELECT DISTINCT C_BPartner_ID, C_BPartner_Location_ID, C_DocType_ID, C_Invoice_ID "
+				+ "FROM C_InvoiceBatchLine "
+				+ "WHERE C_InvoiceBatch_ID = ? "
+				+ "  AND EXISTS (SELECT 1 FROM C_Invoice i WHERE i.C_Invoice_ID = C_InvoiceBatchLine.C_Invoice_ID "
+				+ "              AND i.DocStatus IN ('DR','IP','IN')) "
+				+ "ORDER BY C_Invoice_ID";
+		ConcurrentMap<String, Integer> result = new ConcurrentHashMap<>();
+		PreparedStatement ps = null;
+		ResultSet rs = null;
+		try {
+			// null trx: read on a fresh connection so the parent process trx
+			// does not stay idle across the long parallel phases
+			// (PostgreSQL idle_in_transaction_session_timeout would kill it).
+			ps = DB.prepareStatement(sql, (String) null);
+			ps.setInt(1, getRecord_ID());
+			rs = ps.executeQuery();
+			while (rs.next()) {
+				result.put(getInvoiceKey(rs.getInt(1), rs.getInt(2), rs.getInt(3)), rs.getInt(4));
+			}
+		} catch (Exception e) {
+			throw new AdempiereException("Error loading draft invoices: " + e.getLocalizedMessage(), e);
+		} finally {
+			DB.close(rs, ps);
+		}
+		return result;
+	}
+
+	/**
+	 * Returns the distinct (C_BPartner_ID, C_BPartner_Location_ID,
+	 * C_DocType_ID) keys of the batch that still have pending lines and no pre-existing invoice in
 	 * {@code invoiceIdByKey}. A sample C_InvoiceBatchLine_ID is included so
 	 * the header can be built from a real line.
 	 */
 	private List<int[]> loadDistinctPendingKeys(ConcurrentMap<String, Integer> invoiceIdByKey) {
-		String sql = "SELECT C_BPartner_ID, C_BPartner_Location_ID, MIN(C_InvoiceBatchLine_ID) "
+		String sql = "SELECT C_BPartner_ID, C_BPartner_Location_ID, C_DocType_ID, MIN(C_InvoiceBatchLine_ID) "
 				+ "FROM C_InvoiceBatchLine "
 				+ "WHERE C_InvoiceBatch_ID = ? "
 				+ "  AND C_Invoice_ID IS NULL AND C_InvoiceLine_ID IS NULL "
-				+ "GROUP BY C_BPartner_ID, C_BPartner_Location_ID";
+				+ "GROUP BY C_BPartner_ID, C_BPartner_Location_ID, C_DocType_ID";
 		List<int[]> result = new ArrayList<>();
 		PreparedStatement ps = null;
 		ResultSet rs = null;
@@ -428,10 +453,11 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 			while (rs.next()) {
 				int bp = rs.getInt(1);
 				int loc = rs.getInt(2);
-				int sample = rs.getInt(3);
-				String key = bp + "|" + loc;
+				int docType = rs.getInt(3);
+				int sample = rs.getInt(4);
+				String key = getInvoiceKey(bp, loc, docType);
 				if (!invoiceIdByKey.containsKey(key)) {
-					result.add(new int[] { bp, loc, sample });
+					result.add(new int[] { bp, loc, docType, sample });
 				}
 			}
 		} catch (Exception e) {
@@ -443,15 +469,15 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 	}
 
 	/**
-	 * Loads every pending C_InvoiceBatchLine_ID grouped by (BPartner|Location)
-	 * key and ordered inside the group for stable line numbering.
+	 * Loads every pending C_InvoiceBatchLine_ID grouped by
+	 * (BPartner|Location|Document Type) key and ordered inside the group for stable line numbering.
 	 */
 	private Map<String, List<Integer>> loadPendingLinesGroupedByKey() {
-		String sql = "SELECT C_BPartner_ID, C_BPartner_Location_ID, C_InvoiceBatchLine_ID "
+		String sql = "SELECT C_BPartner_ID, C_BPartner_Location_ID, C_DocType_ID, C_InvoiceBatchLine_ID "
 				+ "FROM C_InvoiceBatchLine "
 				+ "WHERE C_InvoiceBatch_ID = ? "
 				+ "  AND C_InvoiceLine_ID IS NULL "
-				+ "ORDER BY C_BPartner_ID, C_BPartner_Location_ID, C_InvoiceBatchLine_ID";
+				+ "ORDER BY C_BPartner_ID, C_BPartner_Location_ID, C_DocType_ID, C_InvoiceBatchLine_ID";
 		Map<String, List<Integer>> result = new HashMap<>();
 		PreparedStatement ps = null;
 		ResultSet rs = null;
@@ -461,8 +487,8 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 			ps.setInt(1, getRecord_ID());
 			rs = ps.executeQuery();
 			while (rs.next()) {
-				String key = rs.getInt(1) + "|" + rs.getInt(2);
-				result.computeIfAbsent(key, k -> new ArrayList<>()).add(rs.getInt(3));
+				String key = getInvoiceKey(rs.getInt(1), rs.getInt(2), rs.getInt(3));
+				result.computeIfAbsent(key, k -> new ArrayList<>()).add(rs.getInt(4));
 			}
 		} catch (Exception e) {
 			throw new AdempiereException("Error loading pending lines: " + e.getLocalizedMessage(), e);
