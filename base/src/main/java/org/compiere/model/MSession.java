@@ -262,8 +262,8 @@ public class MSession extends X_AD_Session
 	 * the row — it is the caller's responsibility to check {@code isProcessed()}.
 	 * Cross-JVM invalidation still requires the distributed cache (pending as Redis).
 	 * When another instance of the same session is saved (e.g. keepAlive), it takes the
-	 * in-memory state of the cached one (active migration, web store flag), so the
-	 * migration log of the session continues in the same AD_Migration.
+	 * active migration of the cached one, so the migration log of the session continues
+	 * in the same AD_Migration.
 	 */
 	@Override
 	protected boolean afterSave(boolean newRecord, boolean success)
@@ -273,9 +273,6 @@ public class MSession extends X_AD_Session
 			if (cachedSession != null && cachedSession != this) {
 				if (m_migration == null) {
 					m_migration = cachedSession.m_migration;
-				}
-				if (cachedSession.m_webStoreSession) {
-					m_webStoreSession = true;
 				}
 			}
 			s_sessions.put(getAD_Session_ID(), this);
