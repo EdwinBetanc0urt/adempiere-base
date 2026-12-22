@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="D" Name="Add_Project_Line_Loop_Message" ReleaseNo="4.3.2" SeqNo="505380">
+    <Comments>Add message for a loop on the parent of the project lines</Comments>
+    <Step SeqNo="10" StepType="AD">
+      <PO AD_Table_ID="109" Action="I" Record_ID="523976" Table="AD_Message">
+        <Data AD_Column_ID="6765" Column="AD_Message_ID">523976</Data>
+        <Data AD_Column_ID="6766" Column="Value">ProjectLineLoopDetected</Data>
+        <Data AD_Column_ID="198" Column="MsgText">The Parent generates a loop: a line cannot be its own parent, nor have as parent one of its own children</Data>
+        <Data AD_Column_ID="199" Column="MsgTip" isNewNull="true"/>
+        <Data AD_Column_ID="197" Column="MsgType">E</Data>
+        <Data AD_Column_ID="7716" Column="EntityType">D</Data>
+        <Data AD_Column_ID="391" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="392" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="588" Column="IsActive">true</Data>
+        <Data AD_Column_ID="589" Column="Created">2026-12-21 20:00:00.000</Data>
+        <Data AD_Column_ID="590" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="591" Column="Updated">2026-12-21 20:00:00.000</Data>
+        <Data AD_Column_ID="592" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84346" Column="UUID">0c9d62f5-6b89-4122-96e3-643620fa84ec</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="20" StepType="AD">
+      <PO AD_Table_ID="119" Action="I" Record_ID="523976" Table="AD_Message_Trl">
+        <Data AD_Column_ID="6767" Column="AD_Message_ID">523976</Data>
+        <Data AD_Column_ID="341" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="342" Column="MsgText">El Padre genera un ciclo: una línea no puede ser su propio padre ni tener como padre a una de sus hijas</Data>
+        <Data AD_Column_ID="343" Column="MsgTip" isNewNull="true"/>
+        <Data AD_Column_ID="344" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="1192" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="1193" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="608" Column="IsActive">true</Data>
+        <Data AD_Column_ID="609" Column="Created">2026-12-21 20:00:00.000</Data>
+        <Data AD_Column_ID="610" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="611" Column="Updated">2026-12-21 20:00:00.000</Data>
+        <Data AD_Column_ID="612" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84347" Column="UUID">079bc162-3cd3-42c7-8388-a6979d384ba7</Data>
+      </PO>
+    </Step>
+  </Migration>
+</Migrations>

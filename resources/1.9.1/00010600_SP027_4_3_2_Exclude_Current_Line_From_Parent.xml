@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="SP027" Name="Exclude_Current_Line_From_Parent" ReleaseNo="4.3.2" SeqNo="10600">
+    <Comments>Exclude the current phase and its children from the Parent of the project phases</Comments>
+    <Step SeqNo="10" StepType="AD">
+      <PO AD_Table_ID="108" Action="U" Record_ID="53194" Table="AD_Val_Rule">
+        <Data AD_Column_ID="193" Column="Code" oldValue="C_ProjectLine.IsSummary = 'Y' AND C_ProjectLine.C_Project_ID = @C_Project_ID@">C_ProjectLine.IsSummary = 'Y' AND C_ProjectLine.C_Project_ID = @C_Project_ID@ AND C_ProjectLine.C_ProjectLine_ID &lt;&gt; @C_ProjectLine_ID@ AND COALESCE(C_ProjectLine.Parent_ID, 0) &lt;&gt; @C_ProjectLine_ID@</Data>
+      </PO>
+    </Step>
+    <Step SeqNo="20" StepType="AD">
+      <PO AD_Table_ID="107" Action="U" Record_ID="110963" Table="AD_Field">
+        <Data AD_Column_ID="54357" Column="AD_Val_Rule_ID" isOldNull="true">53194</Data>
+      </PO>
+    </Step>
+  </Migration>
+</Migrations>
