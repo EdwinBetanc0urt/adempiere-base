@@ -1,0 +1,363 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<Migrations>
+  <Migration EntityType="D" Name="Add_UUID_To_UnPosted_View" ReleaseNo="4.3.2" SeqNo="505410">
+    <Comments>Add UUID to the view RV_UnPosted, required by the web to identify the records of the UnPosted Documents window</Comments>
+    <Step DBType="Postgres" Parse="Y" SeqNo="10" StepType="SQL">
+      <SQLStatement>DROP VIEW IF EXISTS RV_UnPosted;
+CREATE OR REPLACE VIEW RV_UnPosted
+AS
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateDoc, DateAcct, 224 AS AD_Table_ID,
+          GL_Journal_ID AS Record_ID, 'N' AS IsSOTrx, posted, processing,
+          processed, docstatus, processedon , ControlAmt AS Amount , NULL AS C_BPartner_ID, C_DocType_ID, UUID
+     from GL_JOURNAL
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT pi.AD_Client_ID, pi.AD_Org_ID, pi.Created, pi.CreatedBy, pi.Updated,
+          pi.UpdatedBy, pi.IsActive, p.NAME || '_' || pi.Line,
+          pi.MovementDate, pi.MovementDate, 623, pi.C_ProjectIssue_ID, 'N',
+          posted, pi.processing, pi.processed, 'CO' as DocStatus, processedon , 0.0 AS Amount ,  C_BPartner_ID , NULL AS C_DocType_ID, pi.UUID
+     from C_PROJECTISSUE pi INNER JOIN C_PROJECT p
+          ON (pi.C_Project_ID = p.C_Project_ID)
+    WHERE Posted &lt;&gt; 'Y'                                  --AND DocStatus&lt;&gt;'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateInvoiced, DateAcct, 318, C_Invoice_ID,
+          IsSOTrx, posted, processing, processed, docstatus, processedon,
+          GrandTotal AS Amount , C_BPartner_ID , C_DocType_ID, UUID
+     from C_INVOICE
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, MovementDate, DateAcct, 319, M_InOut_ID,
+          IsSOTrx, posted, processing, processed, docstatus, processedon ,
+          0.0 AS Amount , C_BPartner_ID , C_DocType_ID, UUID
+     from M_INOUT
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, MovementDate, MovementDate, 321,
+          M_Inventory_ID, 'N', posted, processing, processed, docstatus, processedon ,
+          0.0 AS Amount , NULL AS C_BPartner_ID , C_DocType_ID, UUID
+     from M_INVENTORY
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, MovementDate, MovementDate, 323,
+          M_Movement_ID, 'N', posted, processing, processed, docstatus, processedon ,
+          0.0 AS Amount ,  C_BPartner_ID , C_DocType_ID, UUID
+     from M_MOVEMENT
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, NAME, MovementDate, MovementDate, 325, M_Production_ID,
+          'N', posted, processing, processed, 'CO' as docstatus, processedon ,
+          0.0 AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID, UUID
+     from M_PRODUCTION
+    WHERE Posted &lt;&gt; 'Y'                                 -- AND DocStatus&lt;&gt;'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, NAME, StatementDate, DateAcct, 407, C_Cash_ID, 'N',
+          posted, processing, processed, docstatus, processedon ,
+          BeginningBalance - EndingBalance  AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID, UUID
+     from C_CASH
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateTrx, DateAcct, 335, C_Payment_ID, 'N',
+          posted, processing, processed, docstatus, processedon ,
+          payamt AS Amount , C_BPartner_ID , C_DocType_ID, UUID
+     from C_PAYMENT
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateTrx, DateAcct, 735, C_AllocationHdr_ID,
+          'N', posted, processing, processed, docstatus, processedon ,
+          ApprovalAmt AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID, UUID
+     from C_ALLOCATIONHDR
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, NAME, StatementDate, StatementDate, 392,
+          C_BankStatement_ID, 'N', posted, processing, processed, docstatus, processedon ,
+          BeginningBalance - EndingBalance AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID, UUID
+     from C_BANKSTATEMENT
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT mi.AD_Client_ID, mi.AD_Org_ID, mi.Created, mi.CreatedBy, mi.Updated, mi.UpdatedBy,
+          mi.IsActive, mi.DocumentNo, mi.DateTrx, mi.DateAcct, 472, mi.M_MatchInv_ID, 'N',
+          mi.posted, mi.processing, mi.processed, 'CO' as docstatus, mi.processedon ,
+          il.LineTotalAmt AS Amount , i.C_BPartner_ID, NULL AS C_DocType_ID, mi.UUID
+     FROM  M_MATCHINV mi
+     LEFT JOIN C_InvoiceLine il ON (mi.C_InvoiceLine_ID=il.C_InvoiceLine_ID)
+     LEFT JOIN C_Invoice i ON (il.C_Invoice_ID = i.C_Invoice_ID)
+    WHERE mi.Posted &lt;&gt; 'Y'                                  --AND DocStatus&lt;&gt;'VO'
+   UNION
+   SELECT po.AD_Client_ID, po.AD_Org_ID, po.Created, po.CreatedBy, po.Updated, po.UpdatedBy,
+          po.IsActive, po.DocumentNo, po.DateTrx, po.DateAcct, 473, M_MatchPO_ID, 'N',
+          po.posted, po.processing, po.processed, 'CO' as docstatus, po.processedon,
+          0.0 AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID, po.UUID
+     FROM M_MATCHPO po
+     LEFT JOIN C_OrderLine ol ON (po.C_OrderLine_ID=ol.C_OrderLine_ID)
+     LEFT JOIN C_ORDER o ON (ol.C_Order_ID = o.C_Order_ID)
+    WHERE po.Posted &lt;&gt; 'Y'                                  --AND DocStatus&lt;&gt;'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateOrdered, DateAcct, 259, C_Order_ID,
+          IsSOTrx, posted, processing, processed, docstatus, processedon,
+          GrandTotal AS Amount ,  C_BPartner_ID , C_DocType_ID, UUID
+     from C_ORDER
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateRequired, DateRequired, 702,
+          M_Requisition_ID, 'N' AS IsSOTrx, posted, processing, processed, docstatus, processedon ,
+          TotalLines AS Amount, NULL AS C_BPartner_ID , C_DocType_ID, UUID
+     from M_REQUISITION
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+  UNION
+   SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53092, HR_Process_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)) ,  processedon ,
+      0.0 AS Amount , C_BPartner_ID , C_DocType_ID, UUID
+    FROM HR_Process
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+ UNION
+  SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53137, A_Asset_Addition_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)),  processedon ,
+      AssetValueAmt AS Amount , (SELECT C_BPartner_ID FROM C_Invoice i WHERE i.C_Invoice_ID = A_Asset_Addition.C_Invoice_ID) AS  C_BPartner_ID , C_DocType_ID, UUID
+  FROM A_Asset_Addition
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+ UNION
+  SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53121, A_Depreciation_Entry_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)),  processedon ,
+      NULL AS Amount , NULL AS  C_BPartner_ID, C_DocType_ID, UUID
+  FROM A_Depreciation_Entry
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+  UNION
+  SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53127, A_Asset_Disposed_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)),  processedon ,
+      A_Disposal_Amt AS Amount , (SELECT C_BPartner_ID FROM C_Invoice i WHERE i.C_Invoice_ID = A_Asset_Disposed.C_Invoice_ID) AS  C_BPartner_ID, C_DocType_ID, UUID
+  FROM A_Asset_Disposed
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+  UNION
+  SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53035, PP_Cost_Collector_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)),  processedon ,
+      Null AS Amount , NULL AS  C_BPartner_ID, C_DocType_ID, UUID
+  FROM PP_Cost_Collector
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO' AND CostCollectorType &lt;&gt; '160';</SQLStatement>
+      <RollbackStatement>DROP VIEW IF EXISTS RV_UnPosted;
+CREATE OR REPLACE VIEW RV_UnPosted
+AS
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateDoc, DateAcct, 224 AS AD_Table_ID,
+          GL_Journal_ID AS Record_ID, 'N' AS IsSOTrx, posted, processing,
+          processed, docstatus, processedon , ControlAmt AS Amount , NULL AS C_BPartner_ID, C_DocType_ID
+     from GL_JOURNAL
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT pi.AD_Client_ID, pi.AD_Org_ID, pi.Created, pi.CreatedBy, pi.Updated,
+          pi.UpdatedBy, pi.IsActive, p.NAME || '_' || pi.Line,
+          pi.MovementDate, pi.MovementDate, 623, pi.C_ProjectIssue_ID, 'N',
+          posted, pi.processing, pi.processed, 'CO' as DocStatus, processedon , 0.0 AS Amount ,  C_BPartner_ID , NULL AS C_DocType_ID
+     from C_PROJECTISSUE pi INNER JOIN C_PROJECT p
+          ON (pi.C_Project_ID = p.C_Project_ID)
+    WHERE Posted &lt;&gt; 'Y'                                  --AND DocStatus&lt;&gt;'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateInvoiced, DateAcct, 318, C_Invoice_ID,
+          IsSOTrx, posted, processing, processed, docstatus, processedon,
+          GrandTotal AS Amount , C_BPartner_ID , C_DocType_ID
+     from C_INVOICE
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, MovementDate, DateAcct, 319, M_InOut_ID,
+          IsSOTrx, posted, processing, processed, docstatus, processedon ,
+          0.0 AS Amount , C_BPartner_ID , C_DocType_ID
+     from M_INOUT
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, MovementDate, MovementDate, 321,
+          M_Inventory_ID, 'N', posted, processing, processed, docstatus, processedon ,
+          0.0 AS Amount , NULL AS C_BPartner_ID , C_DocType_ID
+     from M_INVENTORY
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, MovementDate, MovementDate, 323,
+          M_Movement_ID, 'N', posted, processing, processed, docstatus, processedon ,
+          0.0 AS Amount ,  C_BPartner_ID , C_DocType_ID
+     from M_MOVEMENT
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, NAME, MovementDate, MovementDate, 325, M_Production_ID,
+          'N', posted, processing, processed, 'CO' as docstatus, processedon ,
+          0.0 AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID
+     from M_PRODUCTION
+    WHERE Posted &lt;&gt; 'Y'                                 -- AND DocStatus&lt;&gt;'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, NAME, StatementDate, DateAcct, 407, C_Cash_ID, 'N',
+          posted, processing, processed, docstatus, processedon ,
+          BeginningBalance - EndingBalance  AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID
+     from C_CASH
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateTrx, DateAcct, 335, C_Payment_ID, 'N',
+          posted, processing, processed, docstatus, processedon ,
+          payamt AS Amount , C_BPartner_ID , C_DocType_ID
+     from C_PAYMENT
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateTrx, DateAcct, 735, C_AllocationHdr_ID,
+          'N', posted, processing, processed, docstatus, processedon ,
+          ApprovalAmt AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID
+     from C_ALLOCATIONHDR
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, NAME, StatementDate, StatementDate, 392,
+          C_BankStatement_ID, 'N', posted, processing, processed, docstatus, processedon ,
+          BeginningBalance - EndingBalance AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID
+     from C_BANKSTATEMENT
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT mi.AD_Client_ID, mi.AD_Org_ID, mi.Created, mi.CreatedBy, mi.Updated, mi.UpdatedBy,
+          mi.IsActive, mi.DocumentNo, mi.DateTrx, mi.DateAcct, 472, mi.M_MatchInv_ID, 'N',
+          mi.posted, mi.processing, mi.processed, 'CO' as docstatus, mi.processedon ,
+          il.LineTotalAmt AS Amount , i.C_BPartner_ID, NULL AS C_DocType_ID
+     FROM  M_MATCHINV mi
+     LEFT JOIN C_InvoiceLine il ON (mi.C_InvoiceLine_ID=il.C_InvoiceLine_ID)
+     LEFT JOIN C_Invoice i ON (il.C_Invoice_ID = i.C_Invoice_ID)
+    WHERE mi.Posted &lt;&gt; 'Y'                                  --AND DocStatus&lt;&gt;'VO'
+   UNION
+   SELECT po.AD_Client_ID, po.AD_Org_ID, po.Created, po.CreatedBy, po.Updated, po.UpdatedBy,
+          po.IsActive, po.DocumentNo, po.DateTrx, po.DateAcct, 473, M_MatchPO_ID, 'N',
+          po.posted, po.processing, po.processed, 'CO' as docstatus, po.processedon,
+          0.0 AS Amount , NULL AS C_BPartner_ID , NULL AS C_DocType_ID
+     FROM M_MATCHPO po
+     LEFT JOIN C_OrderLine ol ON (po.C_OrderLine_ID=ol.C_OrderLine_ID)
+     LEFT JOIN C_ORDER o ON (ol.C_Order_ID = o.C_Order_ID)
+    WHERE po.Posted &lt;&gt; 'Y'                                  --AND DocStatus&lt;&gt;'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateOrdered, DateAcct, 259, C_Order_ID,
+          IsSOTrx, posted, processing, processed, docstatus, processedon,
+          GrandTotal AS Amount ,  C_BPartner_ID , C_DocType_ID
+     from C_ORDER
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+   UNION
+   SELECT AD_Client_ID, AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+          IsActive, DocumentNo, DateRequired, DateRequired, 702,
+          M_Requisition_ID, 'N' AS IsSOTrx, posted, processing, processed, docstatus, processedon ,
+          TotalLines AS Amount, NULL AS C_BPartner_ID , C_DocType_ID
+     from M_REQUISITION
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+  UNION
+   SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53092, HR_Process_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)) ,  processedon ,
+      0.0 AS Amount , C_BPartner_ID , C_DocType_ID
+    FROM HR_Process
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+ UNION
+  SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53137, A_Asset_Addition_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)),  processedon ,
+      AssetValueAmt AS Amount , (SELECT C_BPartner_ID FROM C_Invoice i WHERE i.C_Invoice_ID = A_Asset_Addition.C_Invoice_ID) AS  C_BPartner_ID , C_DocType_ID
+  FROM A_Asset_Addition
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+ UNION
+  SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53121, A_Depreciation_Entry_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)),  processedon ,
+      NULL AS Amount , NULL AS  C_BPartner_ID, C_DocType_ID
+  FROM A_Depreciation_Entry
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+  UNION
+  SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53127, A_Asset_Disposed_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)),  processedon ,
+      A_Disposal_Amt AS Amount , (SELECT C_BPartner_ID FROM C_Invoice i WHERE i.C_Invoice_ID = A_Asset_Disposed.C_Invoice_ID) AS  C_BPartner_ID, C_DocType_ID
+  FROM A_Asset_Disposed
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO'
+  UNION
+  SELECT AD_Client_ID , AD_Org_ID, Created, CreatedBy, Updated, UpdatedBy,
+      IsActive, DocumentNo,  DateAcct, DateAcct, 53035, PP_Cost_Collector_ID ,'N' AS IsSOTrx, posted, Processing, Processed, CAST (DocStatus AS CHAR(2)),  processedon ,
+      Null AS Amount , NULL AS  C_BPartner_ID, C_DocType_ID
+  FROM PP_Cost_Collector
+    WHERE Posted &lt;&gt; 'Y' AND DocStatus &lt;&gt; 'VO' AND CostCollectorType &lt;&gt; '160';</RollbackStatement>
+    </Step>
+    <Step SeqNo="20" StepType="AD">
+      <PO AD_Table_ID="101" Action="I" Record_ID="212717" Table="AD_Column">
+        <Data AD_Column_ID="50218" Column="MandatoryLogic" isNewNull="true"/>
+        <Data AD_Column_ID="110" Column="Version">0</Data>
+        <Data AD_Column_ID="13448" Column="ColumnSQL" isNewNull="true"/>
+        <Data AD_Column_ID="116" Column="ColumnName">UUID</Data>
+        <Data AD_Column_ID="112" Column="Description">Immutable Universally Unique Identifier</Data>
+        <Data AD_Column_ID="548" Column="IsActive">true</Data>
+        <Data AD_Column_ID="90939" Column="AD_Image_ID" isNewNull="true"/>
+        <Data AD_Column_ID="549" Column="Created">2026-12-22 18:00:00.000</Data>
+        <Data AD_Column_ID="3388" Column="ValueMin" isNewNull="true"/>
+        <Data AD_Column_ID="551" Column="Updated">2026-12-22 18:00:00.000</Data>
+        <Data AD_Column_ID="3389" Column="ValueMax" isNewNull="true"/>
+        <Data AD_Column_ID="109" Column="AD_Column_ID">212717</Data>
+        <Data AD_Column_ID="126" Column="IsIdentifier">false</Data>
+        <Data AD_Column_ID="111" Column="Name">Immutable Universally Unique Identifier</Data>
+        <Data AD_Column_ID="124" Column="IsMandatory">false</Data>
+        <Data AD_Column_ID="125" Column="IsTranslated">false</Data>
+        <Data AD_Column_ID="117" Column="DefaultValue" isNewNull="true"/>
+        <Data AD_Column_ID="1179" Column="VFormat" isNewNull="true"/>
+        <Data AD_Column_ID="120" Column="IsParent">false</Data>
+        <Data AD_Column_ID="6244" Column="IsSelectionColumn">false</Data>
+        <Data AD_Column_ID="6483" Column="IsSyncDatabase">N</Data>
+        <Data AD_Column_ID="119" Column="IsKey">false</Data>
+        <Data AD_Column_ID="6245" Column="ReadOnlyLogic" isNewNull="true"/>
+        <Data AD_Column_ID="56352" Column="FormatPattern" isNewNull="true"/>
+        <Data AD_Column_ID="113" Column="Help" isNewNull="true"/>
+        <Data AD_Column_ID="3360" Column="IsUpdateable">false</Data>
+        <Data AD_Column_ID="1692" Column="Callout" isNewNull="true"/>
+        <Data AD_Column_ID="11617" Column="IsAlwaysUpdateable">false</Data>
+        <Data AD_Column_ID="128" Column="IsEncrypted">N</Data>
+        <Data AD_Column_ID="54358" Column="InfoFactoryClass" isNewNull="true"/>
+        <Data AD_Column_ID="56187" Column="IsAllowLogging">false</Data>
+        <Data AD_Column_ID="56149" Column="IsAutocomplete">false</Data>
+        <Data AD_Column_ID="68024" Column="IsRange">false</Data>
+        <Data AD_Column_ID="62199" Column="IsAllowCopy">false</Data>
+        <Data AD_Column_ID="127" Column="SeqNo">0</Data>
+        <Data AD_Column_ID="6482" Column="EntityType">D</Data>
+        <Data AD_Column_ID="359" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="360" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="59702" Column="AD_Chart_ID" isNewNull="true"/>
+        <Data AD_Column_ID="114" Column="AD_Table_ID">635</Data>
+        <Data AD_Column_ID="550" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="2608" Column="AD_Element_ID">59595</Data>
+        <Data AD_Column_ID="227" Column="AD_Reference_Value_ID" isNewNull="true"/>
+        <Data AD_Column_ID="115" Column="AD_Val_Rule_ID" isNewNull="true"/>
+        <Data AD_Column_ID="118" Column="FieldLength">36</Data>
+        <Data AD_Column_ID="226" Column="AD_Reference_ID">10</Data>
+        <Data AD_Column_ID="552" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="84306" Column="UUID">a644e79c-ee5f-4ca5-b55a-d6b16881a4be</Data>
+        <Data AD_Column_ID="3369" Column="AD_Process_ID" isNewNull="true"/>
+        <Data AD_Column_ID="92541" Column="RequiresSync">false</Data>
+        <Data AD_Column_ID="92542" Column="NameOldValue" isNewNull="true"/>
+      </PO>
+    </Step>
+    <Step SeqNo="21" StepType="AD">
+      <PO AD_Table_ID="752" Action="I" Record_ID="212717" Table="AD_Column_Trl">
+        <Data AD_Column_ID="12960" Column="Created">2026-12-22 18:00:00.000</Data>
+        <Data AD_Column_ID="12959" Column="IsActive">true</Data>
+        <Data AD_Column_ID="12952" Column="Updated">2026-12-22 18:00:00.000</Data>
+        <Data AD_Column_ID="12955" Column="AD_Column_ID">212717</Data>
+        <Data AD_Column_ID="12954" Column="IsTranslated">true</Data>
+        <Data AD_Column_ID="12957" Column="Name">Identificador Universal Único Inmutable</Data>
+        <Data AD_Column_ID="12961" Column="AD_Client_ID">0</Data>
+        <Data AD_Column_ID="12951" Column="AD_Org_ID">0</Data>
+        <Data AD_Column_ID="12958" Column="UpdatedBy">100</Data>
+        <Data AD_Column_ID="12956" Column="CreatedBy">100</Data>
+        <Data AD_Column_ID="12953" Column="AD_Language">es_MX</Data>
+        <Data AD_Column_ID="84310" Column="UUID">46f5885f-3ec4-4cb0-b164-2be538e2268d</Data>
+      </PO>
+    </Step>
+  </Migration>
+</Migrations>
