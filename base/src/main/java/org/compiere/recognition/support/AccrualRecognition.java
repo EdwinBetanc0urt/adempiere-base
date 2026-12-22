@@ -38,12 +38,24 @@ public class AccrualRecognition implements IRecognitionRevenue {
             months = 1;
         }
         BigDecimal recognitionAmount = recognitionPlan.getTotalAmt();
-        BigDecimal amountToRecognized = recognitionAmount.divide(BigDecimal.valueOf(months), MathContext.DECIMAL128);
         if(recognition.isReverseBeforeProcess()) {
-            int recognizedMonths = recognitionPlan.getRecognizedRunQty();
-            recognizedMonths = recognizedMonths + 1;
-            amountToRecognized = amountToRecognized.multiply(BigDecimal.valueOf(recognizedMonths));
+            return getAccumulatedAmount(recognitionAmount, months, recognitionPlan.getRecognizedRunQty() + 1);
         }
-        return amountToRecognized;
+        return recognitionAmount.divide(BigDecimal.valueOf(months), MathContext.DECIMAL128);
+    }
+
+    /**
+     * Amount accumulated up to the given month, never more than the total of the plan
+     * @param totalAmount
+     * @param months months of the plan
+     * @param recognizedMonths months recognized including the current one
+     * @return accumulated amount
+     */
+    static BigDecimal getAccumulatedAmount(BigDecimal totalAmount, int months, int recognizedMonths) {
+        if(recognizedMonths >= months) {
+            return totalAmount;
+        }
+        return totalAmount.divide(BigDecimal.valueOf(months), MathContext.DECIMAL128)
+                .multiply(BigDecimal.valueOf(recognizedMonths));
     }
 }

@@ -86,8 +86,16 @@ public class RevenueRecognitionRun extends RevenueRecognitionRunAbstract {
 	}
 
 	private List<Integer> getRevenuePlanIds() {
-		StringBuilder whereClause = new StringBuilder("Processed = 'Y' AND IsRecognized = 'N'");
+		//	A fully recognized plan is recalculated with the current rate until it is invoiced
+		StringBuilder whereClause = new StringBuilder("Processed = 'Y' AND (IsRecognized = 'N' OR (IsInvoiced = 'N'"
+				+ " AND EXISTS(SELECT 1 FROM C_RevenueRecognition rr"
+				+ " WHERE rr.C_RevenueRecognition_ID = C_RevenueRecognition_Plan.C_RevenueRecognition_ID"
+				+ " AND rr.IsReverseBeforeProcess = 'Y')"
+				+ " AND EXISTS(SELECT 1 FROM C_RevenueRecognition_Run r"
+				+ " WHERE r.C_RevenueRecognition_Plan_ID = C_RevenueRecognition_Plan.C_RevenueRecognition_Plan_ID"
+				+ " AND r.DocStatus = 'CO' AND r.DateDoc <= ?)))");
 		List<Object> parameters = new ArrayList<>();
+		parameters.add(TimeUtil.getMonthLastDay(getDateDoc()));
 		if (getOrgId() > 0) {
 			whereClause.append(" AND AD_Org_ID = ?");
 			parameters.add(getOrgId());
