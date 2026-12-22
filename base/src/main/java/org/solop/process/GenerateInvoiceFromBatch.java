@@ -41,8 +41,6 @@ import org.solop.model.MInvoiceLineBulk;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -409,23 +407,14 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 				+ "              AND i.DocStatus IN ('DR','IP','IN')) "
 				+ "ORDER BY C_Invoice_ID";
 		ConcurrentMap<String, Integer> result = new ConcurrentHashMap<>();
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try {
-			// null trx: read on a fresh connection so the parent process trx
-			// does not stay idle across the long parallel phases
-			// (PostgreSQL idle_in_transaction_session_timeout would kill it).
-			ps = DB.prepareStatement(sql, (String) null);
-			ps.setInt(1, getRecord_ID());
-			rs = ps.executeQuery();
+		// null trx: read on a fresh connection so the parent process trx
+		// does not stay idle across the long parallel phases
+		// (PostgreSQL idle_in_transaction_session_timeout would kill it).
+		DB.runResultSet(null, sql, List.of(getRecord_ID()), rs -> {
 			while (rs.next()) {
 				result.put(getInvoiceKey(rs.getInt(1), rs.getInt(2), rs.getInt(3)), rs.getInt(4));
 			}
-		} catch (Exception e) {
-			throw new AdempiereException("Error loading draft invoices: " + e.getLocalizedMessage(), e);
-		} finally {
-			DB.close(rs, ps);
-		}
+		}).getOrElseThrow(e -> new AdempiereException("Error loading draft invoices: " + e.getLocalizedMessage(), e));
 		return result;
 	}
 
@@ -442,14 +431,9 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 				+ "  AND C_Invoice_ID IS NULL AND C_InvoiceLine_ID IS NULL "
 				+ "GROUP BY C_BPartner_ID, C_BPartner_Location_ID, C_DocType_ID";
 		List<int[]> result = new ArrayList<>();
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try {
-			// null trx: read on a fresh connection so the parent process trx
-			// does not stay idle across the long parallel phases.
-			ps = DB.prepareStatement(sql, (String) null);
-			ps.setInt(1, getRecord_ID());
-			rs = ps.executeQuery();
+		// null trx: read on a fresh connection so the parent process trx
+		// does not stay idle across the long parallel phases.
+		DB.runResultSet(null, sql, List.of(getRecord_ID()), rs -> {
 			while (rs.next()) {
 				int bp = rs.getInt(1);
 				int loc = rs.getInt(2);
@@ -460,11 +444,7 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 					result.add(new int[] { bp, loc, docType, sample });
 				}
 			}
-		} catch (Exception e) {
-			throw new AdempiereException("Error loading pending keys: " + e.getLocalizedMessage(), e);
-		} finally {
-			DB.close(rs, ps);
-		}
+		}).getOrElseThrow(e -> new AdempiereException("Error loading pending keys: " + e.getLocalizedMessage(), e));
 		return result;
 	}
 
@@ -479,22 +459,13 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 				+ "  AND C_InvoiceLine_ID IS NULL "
 				+ "ORDER BY C_BPartner_ID, C_BPartner_Location_ID, C_DocType_ID, C_InvoiceBatchLine_ID";
 		Map<String, List<Integer>> result = new HashMap<>();
-		PreparedStatement ps = null;
-		ResultSet rs = null;
-		try {
-			// null trx: see comment in loadDistinctPendingKeys.
-			ps = DB.prepareStatement(sql, (String) null);
-			ps.setInt(1, getRecord_ID());
-			rs = ps.executeQuery();
+		// null trx: see comment in loadDistinctPendingKeys.
+		DB.runResultSet(null, sql, List.of(getRecord_ID()), rs -> {
 			while (rs.next()) {
 				String key = getInvoiceKey(rs.getInt(1), rs.getInt(2), rs.getInt(3));
 				result.computeIfAbsent(key, k -> new ArrayList<>()).add(rs.getInt(4));
 			}
-		} catch (Exception e) {
-			throw new AdempiereException("Error loading pending lines: " + e.getLocalizedMessage(), e);
-		} finally {
-			DB.close(rs, ps);
-		}
+		}).getOrElseThrow(e -> new AdempiereException("Error loading pending lines: " + e.getLocalizedMessage(), e));
 		return result;
 	}
 
