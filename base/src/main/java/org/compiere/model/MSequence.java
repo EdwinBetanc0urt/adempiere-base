@@ -1121,7 +1121,7 @@ public class MSequence extends X_AD_Sequence
 		int AD_Column_ID = DB.getSQLValue(null, "SELECT MAX(c.AD_Column_ID) "
 			+ "FROM AD_Table t"
 			+ " INNER JOIN AD_Column c ON (t.AD_Table_ID=c.AD_Table_ID) "
-			+ "WHERE t.TableName='" + tableName + "'"
+			+ "WHERE t.IsView='N' AND t.TableName='" + tableName + "'"
 			+ " AND c.ColumnName='" + tableName + "_ID'");
 		if (AD_Column_ID <= 0)
 			return false;
