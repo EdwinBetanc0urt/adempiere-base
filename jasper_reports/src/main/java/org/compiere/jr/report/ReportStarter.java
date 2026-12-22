@@ -951,7 +951,7 @@ public class ReportStarter implements ProcessCall, ClientProcess
      * requires when it binds the query. AD_PInstance_Para always returns numbers as BigDecimal.
      */
     static void convertToDeclaredTypes(Map<String, Object> params, JRParameter[] declaredParameters) {
-        if (declaredParameters == null) {
+        if (params == null || declaredParameters == null) {
             return;
         }
         for (JRParameter declared : declaredParameters) {
@@ -963,10 +963,10 @@ public class ReportStarter implements ProcessCall, ClientProcess
     }
 
     /**
-     * Convert a number to the given class name, any other class returns the same value
+     * Convert a number to the given class name, a null or any other class returns the same value
      */
     private static Object convertNumber(Number value, String className) {
-        if (value.getClass().getName().equals(className)) {
+        if (value == null || className == null || value.getClass().getName().equals(className)) {
             return value;
         }
         switch (className) {
