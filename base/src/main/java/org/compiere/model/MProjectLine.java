@@ -442,17 +442,18 @@ public class MProjectLine extends X_C_ProjectLine
 	 */
 	private void validateParentLoop()
 	{
-		if (getParent_ID() <= 0)
+		if (getParent_ID() <= 0) {
 			return;
+		}
 		int loopLineId = findParentLoop(getC_ProjectLine_ID(), getParent_ID(),
 			lineId -> DB.getSQLValueEx(get_TrxName(),
 				"SELECT Parent_ID FROM C_ProjectLine WHERE C_ProjectLine_ID = ?", lineId));
-		if (loopLineId <= 0)
+		if (loopLineId <= 0) {
 			return;
+		}
 		int lineNo = getLine();
 		String lineName = getName();
-		if (loopLineId != getC_ProjectLine_ID())
-		{
+		if (loopLineId != getC_ProjectLine_ID()) {
 			MProjectLine loopLine = new MProjectLine(getCtx(), loopLineId, get_TrxName());
 			lineNo = loopLine.getLine();
 			lineName = loopLine.getName();
@@ -471,13 +472,14 @@ public class MProjectLine extends X_C_ProjectLine
 	static int findParentLoop(int lineId, int parentId, IntUnaryOperator parentLookup)
 	{
 		Set<Integer> visitedLines = new HashSet<>();
-		if (lineId > 0)
+		if (lineId > 0) {
 			visitedLines.add(lineId);
+		}
 		int currentId = parentId;
-		while (currentId > 0)
-		{
-			if (!visitedLines.add(currentId))
+		while (currentId > 0) {
+			if (!visitedLines.add(currentId)) {
 				return currentId;
+			}
 			currentId = parentLookup.applyAsInt(currentId);
 		}
 		return 0;
