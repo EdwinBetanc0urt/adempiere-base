@@ -37,8 +37,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.StringTokenizer;
@@ -195,19 +198,36 @@ public class MMigrationStep extends X_AD_MigrationStep {
 	}
 
 	/**
-	 * Key values of a translation step (record and language), for its warning
+	 * Key values of a _Trl step (record, parent and language), for its warning.
+	 * It does not read AD_Column: the dictionary may be outdated at this point, or the column
+	 * may have been created by this same migration and not be committed yet
+	 * @param table table of the step (its columns are already loaded to find the PO)
+	 * @param po record of the step, null when it was not found
 	 * @return text with the key values of the step
 	 */
-	private String getTranslationKeyInfo() {
+	private String getTranslationKeyInfo(MTable table, PO po) {
 		StringBuilder info = new StringBuilder("Record_ID=").append(getRecord_ID());
-		if (m_migrationData != null) {
-			for (MMigrationData data : m_migrationData) {
-				MColumn column = (MColumn) data.getAD_Column();
-				if (column != null
-						&& (column.isParent() || column.getColumnName().equals("AD_Language"))) {
-					info.append(", ").append(column.getColumnName()).append("=")
-						.append(data.getNewValue() != null ? data.getNewValue() : data.getOldValue());
-				}
+		if (po != null) {
+			//	Values already in memory
+			for (String keyColumn : po.get_KeyColumns()) {
+				info.append(", ").append(keyColumn).append("=").append(po.get_Value(keyColumn));
+			}
+			return info.toString();
+		}
+		if (table == null || m_migrationData == null) {
+			return info.toString();
+		}
+		List<String> keyColumns = Arrays.asList(table.getKeyColumns());
+		Map<Integer, String> columnNames = new HashMap<Integer, String>();
+		for (MColumn column : table.getColumns(false)) {
+			columnNames.put(column.getAD_Column_ID(), column.getColumnName());
+		}
+		for (MMigrationData data : m_migrationData) {
+			String columnName = columnNames.get(data.getAD_Column_ID());
+			//	A column that is not in the dictionary yet is left out
+			if (columnName != null && keyColumns.contains(columnName)) {
+				info.append(", ").append(columnName).append("=")
+					.append(data.getNewValue() != null ? data.getNewValue() : data.getOldValue());
 			}
 		}
 		return info.toString();
@@ -668,7 +688,7 @@ public class MMigrationStep extends X_AD_MigrationStep {
 	 */
 	private String applyPO() {
 		boolean syncColumnImmediately = false;
-		//	Reason why a translation step was not saved (the migration goes on)
+		//	Reason why a _Trl step was not saved (the migration goes on)
 		String translationWarning = null;
 		if ( getAD_Table_ID() == 0 )
 		{
@@ -689,8 +709,8 @@ public class MMigrationStep extends X_AD_MigrationStep {
 			} else if(po == null 
 					&& table.getTableName().endsWith("_Trl")) {
 				//	A missing translation row does not stop the migration, but the step says that nothing was done
-				String warning = "@Warning@ " + getAction() + " skipped: translation record not found in "
-						+ table.getTableName() + " (" + getTranslationKeyInfo() + ")";
+				String warning = getAction() + " skipped: record not found in "
+						+ table.getTableName() + " (" + getTranslationKeyInfo(table, null) + ")";
 				log.warning(this.toString() + " " + warning);
 				setStatusCode(MMigrationStep.STATUSCODE_Applied);
 				setApply(MMigrationStep.APPLY_Rollback);
@@ -787,9 +807,9 @@ public class MMigrationStep extends X_AD_MigrationStep {
 					//	migration (PO.save rolls back to its savepoint), but the step keeps the reason
 					//po.save(get_TrxName());
 					if (!po.save(get_TrxName())) {
-						translationWarning = "@Warning@ translation not saved in " + po.get_TableName()
-								+ " (" + getTranslationKeyInfo() + "): " + getLastSaveError();
-						log.warning(this.toString() + " " + translationWarning);
+						//	PO.save already logged the error: the step only keeps it, with its key values
+						translationWarning = "Record not saved in " + po.get_TableName()
+								+ " (" + getTranslationKeyInfo(table, po) + "): " + getLastSaveError();
 					}
 				} else {
 					po.saveEx(get_TrxName());
