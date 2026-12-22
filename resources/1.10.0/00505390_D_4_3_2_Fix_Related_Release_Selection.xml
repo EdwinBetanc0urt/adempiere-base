@@ -4,13 +4,14 @@
     <Comments>Avoid duplicated related releases and list only the Test releases with the not processed ones first</Comments>
     <Step DBType="Postgres" Parse="Y" SeqNo="10" StepType="SQL">
       <SQLStatement>DELETE FROM R_ReleaseRelated
- WHERE R_ReleaseRelated_ID IN (
-    SELECT d.R_ReleaseRelated_ID
-      FROM (SELECT rr.R_ReleaseRelated_ID,
-                   ROW_NUMBER() OVER (PARTITION BY rr.R_Release_ID, rr.R_ReferenceRelease_ID
-                                      ORDER BY rr.IsActive DESC, rr.R_ReleaseRelated_ID) AS RowNo
-              FROM R_ReleaseRelated rr) d
-     WHERE d.RowNo &gt; 1)</SQLStatement>
+ WHERE EXISTS (
+    SELECT 1
+      FROM R_ReleaseRelated k
+     WHERE k.R_Release_ID = R_ReleaseRelated.R_Release_ID
+       AND k.R_ReferenceRelease_ID = R_ReleaseRelated.R_ReferenceRelease_ID
+       AND (k.IsActive &gt; R_ReleaseRelated.IsActive
+            OR (k.IsActive = R_ReleaseRelated.IsActive
+                AND k.R_ReleaseRelated_ID &lt; R_ReleaseRelated.R_ReleaseRelated_ID)))</SQLStatement>
       <RollbackStatement>SELECT 1</RollbackStatement>
     </Step>
     <Step DBType="Postgres" Parse="Y" SeqNo="20" StepType="SQL">
