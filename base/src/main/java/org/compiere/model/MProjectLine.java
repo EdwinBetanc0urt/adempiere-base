@@ -441,9 +441,11 @@ public class MProjectLine extends X_C_ProjectLine
 	 */
 	protected boolean afterSave (boolean newRecord, boolean success)
 	{
-		if (getParent_ID() > 0) {
-			updateSummaryLine();
+		//	The line was moved or detached: its previous parent must not keep the amounts of this line
+		if (!newRecord && is_ValueChanged(COLUMNNAME_Parent_ID)) {
+			updateSummaryLine(get_ValueOldAsInt(COLUMNNAME_Parent_ID));
 		}
+		updateSummaryLine(getParent_ID());
 		updateHeader();
 		return success;
 	}	//	afterSave
@@ -456,9 +458,7 @@ public class MProjectLine extends X_C_ProjectLine
 	 */
 	protected boolean afterDelete (boolean success)
 	{
-		if (getParent_ID() > 0) {
-			updateSummaryLine();
-		}
+		updateSummaryLine(getParent_ID());
 		updateHeader();
 		return success;
 	}	//	afterDelete
@@ -542,11 +542,16 @@ public class MProjectLine extends X_C_ProjectLine
 	 *	Roll up every summarization column from the children into the parent
 	 *	(Phase/Milestone) line. Saving the parent re-fires its own afterSave, so any
 	 *	additional levels and the project header are propagated automatically. (#2843)
+	 *	@param summaryLineId parent line to recalculate, nothing is done if it is not set
 	 */
-	private void updateSummaryLine() {
-		MProjectLine summaryLine = (MProjectLine) getParent();
-		if (summaryLine == null)
+	private void updateSummaryLine(int summaryLineId) {
+		if (summaryLineId <= 0) {
 			return;
+		}
+		MProjectLine summaryLine = new MProjectLine(getCtx(), summaryLineId, get_TrxName());
+		if (summaryLine.get_ID() <= 0) {
+			return;
+		}
 
 		BigDecimal plannedAmt = Env.ZERO, plannedQty = Env.ZERO, plannedMarginAmt = Env.ZERO;
 		BigDecimal committedAmt = Env.ZERO, committedQty = Env.ZERO;
