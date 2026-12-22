@@ -19,6 +19,7 @@ package org.compiere.process;
 
 import org.adempiere.core.domains.models.X_I_GLJournal;
 import org.adempiere.exceptions.AdempiereException;
+import org.adempiere.exceptions.DBException;
 import org.adempiere.model.ImportValidator;
 import org.adempiere.process.ImportProcess;
 import org.compiere.model.MAccount;
@@ -26,16 +27,24 @@ import org.compiere.model.MJournal;
 import org.compiere.model.MJournalBatch;
 import org.compiere.model.MJournalLine;
 import org.compiere.model.ModelValidationEngine;
+import org.compiere.model.PO;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
+import org.compiere.util.Msg;
 import org.compiere.util.TimeUtil;
 import org.compiere.util.Trx;
+import org.compiere.util.Util;
+import org.compiere.util.ValueNamePair;
 
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.logging.Level;
 
 /**
@@ -644,11 +653,6 @@ public class ImportGLJournal extends SvrProcess implements ImportProcess
 					int noInsertJournal = 0;
 					int noInsertLine = 0;
 					StringBuilder sql = new StringBuilder();
-					MJournalBatch batch = null;        //	Change Batch per Batch DocumentNo
-					String BatchDocumentNo = "";
-					MJournal journal = null;
-					String JournalDocumentNo = "";
-					Timestamp DateAcct = null;
 					PreparedStatement pstmt = null;
 
 					//	Go through Journal Records, empty Batch Document No is the same batch in the loop:
@@ -659,157 +663,74 @@ public class ImportGLJournal extends SvrProcess implements ImportProcess
 									"TO_NCHAR(I_GLJournal_ID)||' '), C_AcctSchema_ID, PostingType, C_DocType_ID, GL_Category_ID, " +
 									"C_Currency_ID, TRUNC(DateAcct, 'DD'), " +
 									"CASE WHEN BatchDocumentNo IS NULL THEN I_GLJournal_ID END, Line, I_GLJournal_ID ");
+					List<List<X_I_GLJournal>> journals = new ArrayList<>();
+					ResultSet rs = null;
 					try {
 						pstmt = DB.prepareStatement(sql.toString(), trxName);
-						ResultSet rs = pstmt.executeQuery();
-						//
+						rs = pstmt.executeQuery();
+						X_I_GLJournal previous = null;
 						while (rs.next()) {
 							X_I_GLJournal imp = new X_I_GLJournal(getCtx(), rs, trxName);
 							ModelValidationEngine.get().fireImportValidate(this, imp, null, ImportValidator.TIMING_AFTER_VALIDATE);
-							//	New Batch if Batch Document No changes
-							String impBatchDocumentNo = imp.getBatchDocumentNo();
-							if (impBatchDocumentNo == null)
-								impBatchDocumentNo = "";
-							if (batch == null
-									|| imp.isCreateNewBatch()
-									|| journal.getC_AcctSchema_ID() != imp.getC_AcctSchema_ID()
-									|| !BatchDocumentNo.equals(impBatchDocumentNo)) {
-								BatchDocumentNo = impBatchDocumentNo;    //	cannot compare real DocumentNo
-								batch = new MJournalBatch(getCtx(), 0, trxName);
-								batch.setClientOrg(imp.getAD_Client_ID(), imp.getAD_OrgDoc_ID());
-								if (imp.getBatchDocumentNo() != null
-										&& imp.getBatchDocumentNo().length() > 0)
-									batch.setDocumentNo(imp.getBatchDocumentNo());
-								batch.setC_DocType_ID(imp.getC_DocType_ID());
-								batch.setPostingType(imp.getPostingType());
-								String description = imp.getBatchDescription();
-								if (description == null || description.length() == 0)
-									description = "*Import-";
-								else
-									description += " *Import-";
-								description += new Timestamp(System.currentTimeMillis());
-								batch.setDescription(description);
-								if (!batch.save()) {
-									log.log(Level.SEVERE, "Batch not saved");
-									Exception ex = CLogger.retrieveException();
-									if (ex != null) {
-										addLog(0, null, null, ex.getLocalizedMessage());
-										throw ex;
-									}
-									break;
-								}
-								noInsert++;
-								journal = null;
+							if (previous == null || isNewBatch(previous, imp) || isNewJournal(previous, imp)) {
+								journals.add(new ArrayList<>());
 							}
-							//	Journal
-							String impJournalDocumentNo = imp.getJournalDocumentNo();
-							if (impJournalDocumentNo == null)
-								impJournalDocumentNo = "";
-							Timestamp impDateAcct = TimeUtil.getDay(imp.getDateAcct());
-							if (journal == null
-									|| imp.isCreateNewJournal()
-									|| !JournalDocumentNo.equals(impJournalDocumentNo)
-									|| journal.getC_DocType_ID() != imp.getC_DocType_ID()
-									|| journal.getGL_Category_ID() != imp.getGL_Category_ID()
-									|| !journal.getPostingType().equals(imp.getPostingType())
-									|| journal.getC_Currency_ID() != imp.getC_Currency_ID()
-									|| !impDateAcct.equals(DateAcct)
-									) {
-								JournalDocumentNo = impJournalDocumentNo;    //	cannot compare real DocumentNo
-								DateAcct = impDateAcct;
-								journal = new MJournal(getCtx(), 0, trxName);
-								journal.setGL_JournalBatch_ID(batch.getGL_JournalBatch_ID());
-								journal.setClientOrg(imp.getAD_Client_ID(), imp.getAD_OrgDoc_ID());
-								//
-								String description = imp.getBatchDescription();
-								if (description == null || description.length() == 0)
-									description = "(Import)";
-								journal.setDescription(description);
-								if (imp.getJournalDocumentNo() != null && imp.getJournalDocumentNo().length() > 0)
-									journal.setDocumentNo(imp.getJournalDocumentNo());
-								//
-								journal.setC_AcctSchema_ID(imp.getC_AcctSchema_ID());
-								journal.setC_DocType_ID(imp.getC_DocType_ID());
-								journal.setGL_Category_ID(imp.getGL_Category_ID());
-								journal.setPostingType(imp.getPostingType());
-								journal.setGL_Budget_ID(imp.getGL_Budget_ID());
-								//
-								journal.setCurrency(imp.getC_Currency_ID(), imp.getC_ConversionType_ID(), imp.getCurrencyRate());
-								//
-								journal.setC_Period_ID(imp.getC_Period_ID());
-								journal.setDateAcct(imp.getDateAcct());        //	sets Period if not defined
-								journal.setDateDoc(imp.getDateAcct());
-								//
-								if (!journal.save()) {
-									log.log(Level.SEVERE, "Journal not saved");
-									Exception ex = CLogger.retrieveException();
-									if (ex != null) {
-										addLog(0, null, null, ex.getLocalizedMessage());
-										throw ex;
-									}
-									break;
-								}
-								noInsertJournal++;
-							}
+							journals.get(journals.size() - 1).add(imp);
+							previous = imp;
+						}
+					} catch (SQLException e) {
+						throw new DBException(e, sql.toString());
+					} finally {
+						DB.close(rs, pstmt);
+					}
 
-							//	Lines
-							MJournalLine line = new MJournalLine(journal);
-							ModelValidationEngine.get().fireImportValidate(this, imp, line, ImportValidator.TIMING_BEFORE_IMPORT);
-							line.setDescription(imp.getDescription());
-							line.setCurrency(imp.getC_Currency_ID(), imp.getC_ConversionType_ID(), imp.getCurrencyRate());
-							//	Set/Get Account Combination
-							if (imp.getC_ValidCombination_ID() == 0) {
-								MAccount acct = MAccount.get(getCtx(), imp.getAD_Client_ID(), imp.getAD_Org_ID(),
-										imp.getC_AcctSchema_ID(), imp.getAccount_ID(), 0,
-										imp.getM_Product_ID(), imp.getC_BPartner_ID(), imp.getAD_OrgTrx_ID(),
-										imp.getC_LocFrom_ID(), imp.getC_LocTo_ID(), imp.getC_SalesRegion_ID(),
-										imp.getC_Project_ID(), imp.getC_Campaign_ID(), imp.getC_Activity_ID(),
-										imp.getUser1_ID(), imp.getUser2_ID(), imp.getUser3_ID(), imp.getUser4_ID(), 0, 0, 0, null);
-								if (acct != null && acct.get_ID() == 0)
-									acct.saveEx();
-								if (acct == null || acct.get_ID() == 0) {
-									imp.setI_ErrorMsg("ERROR creating Account");
-									imp.setI_IsImported(false);
-									imp.saveEx();
-									continue;
-								} else {
-									line.setC_ValidCombination_ID(acct.get_ID());
-									imp.setC_ValidCombination_ID(acct.get_ID());
-								}
-							} else
-								line.setC_ValidCombination_ID(imp.getC_ValidCombination_ID());
-							//
-							line.setLine(imp.getLine());
-							line.setAmtSourceCr(imp.getAmtSourceCr());
-							line.setAmtSourceDr(imp.getAmtSourceDr());
-							line.setAmtAcct(imp.getAmtAcctDr(), imp.getAmtAcctCr());    //	only if not 0
-							line.setDateAcct(imp.getDateAcct());
-							//
-							line.setC_UOM_ID(imp.getC_UOM_ID());
-							line.setQty(imp.getQty());
-							if (line.save()) {
-								imp.setGL_JournalBatch_ID(batch.getGL_JournalBatch_ID());
-								imp.setGL_Journal_ID(journal.getGL_Journal_ID());
-								imp.setGL_JournalLine_ID(line.getGL_JournalLine_ID());
-								imp.setI_IsImported(true);
-								imp.setProcessed(true);
-								if (imp.save())
-									noInsertLine++;
+					//	Import each journal completely or not at all, a failed journal does not stop the others
+					Trx trx = Trx.get(trxName, false);
+					MJournalBatch batch = null;        //	Change Batch per Batch DocumentNo
+					X_I_GLJournal previous = null;
+					for (List<X_I_GLJournal> journalLines : journals) {
+						X_I_GLJournal first = journalLines.get(0);
+						if (previous != null && isNewBatch(previous, first)) {
+							batch = null;
+						}
+						previous = journalLines.get(journalLines.size() - 1);
+						boolean isBatchCreated = false;
+						X_I_GLJournal current = null;
+						Savepoint savepoint = null;
+						try {
+							savepoint = trx.setSavepoint(null);
+							if (batch == null) {
+								isBatchCreated = true;
+								batch = createBatch(first, trxName);
 							}
-							ModelValidationEngine.get().fireImportValidate(this, imp, line, ImportValidator.TIMING_AFTER_IMPORT);
-						}    //	while records
-						rs.close();
-						pstmt.close();
-					} catch (Exception e) {
-						log.log(Level.SEVERE, "", e);
+							MJournal journal = createJournal(batch, first, trxName);
+							for (X_I_GLJournal imp : journalLines) {
+								current = imp;
+								importLine(batch, journal, imp);
+							}
+							trx.releaseSavepoint(savepoint);
+							if (isBatchCreated) {
+								noInsert++;
+							}
+							noInsertJournal++;
+							noInsertLine += journalLines.size();
+						} catch (Exception e) {
+							log.log(Level.SEVERE, "Journal not imported: " + first.getJournalDocumentNo(), e);
+							if (savepoint == null) {
+								throw new AdempiereException(e);
+							}
+							try {
+								trx.rollback(savepoint);
+							} catch (SQLException ex) {
+								throw new DBException(ex);
+							}
+							//	The batch was rolled back with its first journal
+							if (isBatchCreated) {
+								batch = null;
+							}
+							setImportError(journalLines, current, e, trxName);
+						}
 					}
-					//	clean up
-					try {
-						if (pstmt != null)
-							pstmt.close();
-					} catch (SQLException ex1) {
-					}
-					pstmt = null;
 
 					//	Set Error to indicator to not imported
 					sql = new StringBuilder("UPDATE I_GLJournal "
@@ -825,6 +746,207 @@ public class ImportGLJournal extends SvrProcess implements ImportProcess
 
 		return "";
 	}	//	doIt
+
+	/**
+	 * 	Is a new Batch required for the import line
+	 *	@param previous previous import line
+	 *	@param imp import line
+	 *	@return true if the line belongs to another batch
+	 */
+	private boolean isNewBatch(X_I_GLJournal previous, X_I_GLJournal imp)
+	{
+		return imp.isCreateNewBatch()
+				|| previous.getC_AcctSchema_ID() != imp.getC_AcctSchema_ID()
+				|| !Objects.toString(previous.getBatchDocumentNo(), "").equals(Objects.toString(imp.getBatchDocumentNo(), ""));
+	}	//	isNewBatch
+
+	/**
+	 * 	Is a new Journal required for the import line
+	 *	@param previous previous import line
+	 *	@param imp import line
+	 *	@return true if the line belongs to another journal
+	 */
+	private boolean isNewJournal(X_I_GLJournal previous, X_I_GLJournal imp)
+	{
+		return imp.isCreateNewJournal()
+				|| !Objects.toString(previous.getJournalDocumentNo(), "").equals(Objects.toString(imp.getJournalDocumentNo(), ""))
+				|| previous.getC_DocType_ID() != imp.getC_DocType_ID()
+				|| previous.getGL_Category_ID() != imp.getGL_Category_ID()
+				|| !Objects.equals(previous.getPostingType(), imp.getPostingType())
+				|| previous.getC_Currency_ID() != imp.getC_Currency_ID()
+				|| !TimeUtil.getDay(previous.getDateAcct()).equals(TimeUtil.getDay(imp.getDateAcct()));
+	}	//	isNewJournal
+
+	/**
+	 * 	Create Batch, with the accounting date and period of its first journal
+	 *	@param imp first import line of the batch
+	 *	@param trxName transaction
+	 *	@return saved batch
+	 */
+	private MJournalBatch createBatch(X_I_GLJournal imp, String trxName)
+	{
+		MJournalBatch batch = new MJournalBatch(getCtx(), 0, trxName);
+		batch.setClientOrg(imp.getAD_Client_ID(), imp.getAD_OrgDoc_ID());
+		if (imp.getBatchDocumentNo() != null
+				&& imp.getBatchDocumentNo().length() > 0) {
+			batch.setDocumentNo(imp.getBatchDocumentNo());
+		}
+		batch.setC_DocType_ID(imp.getC_DocType_ID());
+		batch.setPostingType(imp.getPostingType());
+		String description = imp.getBatchDescription();
+		if (description == null || description.length() == 0) {
+			description = "*Import-";
+		} else {
+			description += " *Import-";
+		}
+		description += new Timestamp(System.currentTimeMillis());
+		batch.setDescription(description);
+		//
+		batch.setC_Period_ID(imp.getC_Period_ID());
+		batch.setDateAcct(imp.getDateAcct());        //	sets Period if not defined
+		batch.setDateDoc(imp.getDateAcct());
+		save(batch);
+		return batch;
+	}	//	createBatch
+
+	/**
+	 * 	Create Journal
+	 *	@param batch batch
+	 *	@param imp first import line of the journal
+	 *	@param trxName transaction
+	 *	@return saved journal
+	 */
+	private MJournal createJournal(MJournalBatch batch, X_I_GLJournal imp, String trxName)
+	{
+		MJournal journal = new MJournal(getCtx(), 0, trxName);
+		journal.setGL_JournalBatch_ID(batch.getGL_JournalBatch_ID());
+		journal.setClientOrg(imp.getAD_Client_ID(), imp.getAD_OrgDoc_ID());
+		//
+		String description = imp.getBatchDescription();
+		if (description == null || description.length() == 0) {
+			description = "(Import)";
+		}
+		journal.setDescription(description);
+		if (imp.getJournalDocumentNo() != null && imp.getJournalDocumentNo().length() > 0) {
+			journal.setDocumentNo(imp.getJournalDocumentNo());
+		}
+		//
+		journal.setC_AcctSchema_ID(imp.getC_AcctSchema_ID());
+		journal.setC_DocType_ID(imp.getC_DocType_ID());
+		journal.setGL_Category_ID(imp.getGL_Category_ID());
+		journal.setPostingType(imp.getPostingType());
+		journal.setGL_Budget_ID(imp.getGL_Budget_ID());
+		//
+		journal.setCurrency(imp.getC_Currency_ID(), imp.getC_ConversionType_ID(), imp.getCurrencyRate());
+		//
+		journal.setC_Period_ID(imp.getC_Period_ID());
+		journal.setDateAcct(imp.getDateAcct());        //	sets Period if not defined
+		journal.setDateDoc(imp.getDateAcct());
+		save(journal);
+		return journal;
+	}	//	createJournal
+
+	/**
+	 * 	Create Journal Line and mark the import line as imported
+	 *	@param batch batch
+	 *	@param journal journal
+	 *	@param imp import line
+	 */
+	private void importLine(MJournalBatch batch, MJournal journal, X_I_GLJournal imp)
+	{
+		MJournalLine line = new MJournalLine(journal);
+		ModelValidationEngine.get().fireImportValidate(this, imp, line, ImportValidator.TIMING_BEFORE_IMPORT);
+		line.setDescription(imp.getDescription());
+		line.setCurrency(imp.getC_Currency_ID(), imp.getC_ConversionType_ID(), imp.getCurrencyRate());
+		//	Set/Get Account Combination
+		if (imp.getC_ValidCombination_ID() == 0) {
+			MAccount acct = MAccount.get(getCtx(), imp.getAD_Client_ID(), imp.getAD_Org_ID(),
+					imp.getC_AcctSchema_ID(), imp.getAccount_ID(), 0,
+					imp.getM_Product_ID(), imp.getC_BPartner_ID(), imp.getAD_OrgTrx_ID(),
+					imp.getC_LocFrom_ID(), imp.getC_LocTo_ID(), imp.getC_SalesRegion_ID(),
+					imp.getC_Project_ID(), imp.getC_Campaign_ID(), imp.getC_Activity_ID(),
+					imp.getUser1_ID(), imp.getUser2_ID(), imp.getUser3_ID(), imp.getUser4_ID(), 0, 0, 0, null);
+			if (acct != null && acct.get_ID() == 0) {
+				save(acct);
+			}
+			if (acct == null || acct.get_ID() == 0) {
+				throw new AdempiereException("ERROR creating Account");
+			}
+			line.setC_ValidCombination_ID(acct.get_ID());
+			imp.setC_ValidCombination_ID(acct.get_ID());
+		} else {
+			line.setC_ValidCombination_ID(imp.getC_ValidCombination_ID());
+		}
+		//
+		line.setLine(imp.getLine());
+		line.setAmtSourceCr(imp.getAmtSourceCr());
+		line.setAmtSourceDr(imp.getAmtSourceDr());
+		line.setAmtAcct(imp.getAmtAcctDr(), imp.getAmtAcctCr());    //	only if not 0
+		line.setDateAcct(imp.getDateAcct());
+		//
+		line.setC_UOM_ID(imp.getC_UOM_ID());
+		line.setQty(imp.getQty());
+		save(line);
+		imp.setGL_JournalBatch_ID(batch.getGL_JournalBatch_ID());
+		imp.setGL_Journal_ID(journal.getGL_Journal_ID());
+		imp.setGL_JournalLine_ID(line.getGL_JournalLine_ID());
+		imp.setI_IsImported(true);
+		imp.setProcessed(true);
+		save(imp);
+		ModelValidationEngine.get().fireImportValidate(this, imp, line, ImportValidator.TIMING_AFTER_IMPORT);
+	}	//	importLine
+
+	/**
+	 * 	Save the record or throw the reason why it was not saved
+	 *	@param entity record
+	 */
+	private void save(PO entity)
+	{
+		if (entity.save()) {
+			return;
+		}
+		String message = null;
+		ValueNamePair error = CLogger.retrieveError();
+		if (error != null) {
+			message = error.getName();
+			//	The key has the reason and the name only the detail, e.g. FillMandatory - Organization
+			if (!Util.isEmpty(error.getValue()) && !"Error".equals(error.getValue())) {
+				message = Msg.getMsg(getCtx(), error.getValue()) + " " + Objects.toString(message, "");
+			}
+		}
+		if (Util.isEmpty(message, true)) {
+			message = Msg.getMsg(getCtx(), "SaveError") + " " + entity.get_TableName();
+		}
+		throw new AdempiereException(message);
+	}	//	save
+
+	/**
+	 * 	Set the reason on all lines of a journal not imported
+	 *	@param journalLines import lines of the journal
+	 *	@param failedLine line that failed, null if the batch or journal failed
+	 *	@param exception reason
+	 *	@param trxName transaction
+	 */
+	private void setImportError(List<X_I_GLJournal> journalLines, X_I_GLJournal failedLine, Exception exception, String trxName)
+	{
+		String reason = exception.getLocalizedMessage();
+		if (Util.isEmpty(reason, true)) {
+			reason = exception.toString();
+		}
+		for (X_I_GLJournal imp : journalLines) {
+			String message = " ERR=" + reason + ", ";
+			if (failedLine != null && failedLine.getI_GLJournal_ID() != imp.getI_GLJournal_ID()) {
+				message = " ERR=Journal not imported by error on Line " + failedLine.getLine()
+						+ " (I_GLJournal_ID=" + failedLine.getI_GLJournal_ID() + "), ";
+			}
+			//	By SQL, the changes of the import record were rolled back
+			DB.executeUpdateEx("UPDATE I_GLJournal "
+					+ "SET I_ErrorMsg=SUBSTR(COALESCE(I_ErrorMsg,'') || ?, 1, 2000) "
+					+ "WHERE I_GLJournal_ID=?",
+					new Object[]{message, imp.getI_GLJournal_ID()}, trxName);
+		}
+		addLog(0, null, null, Objects.toString(journalLines.get(0).getJournalDocumentNo(), "") + " ERR=" + reason);
+	}	//	setImportError
 
 	public String getWhereClause()
 	{
