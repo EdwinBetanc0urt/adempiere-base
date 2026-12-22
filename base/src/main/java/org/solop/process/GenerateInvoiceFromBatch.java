@@ -50,7 +50,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinWorkerThread;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -243,7 +242,6 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 				final AtomicInteger processOk = new AtomicInteger();
 				final AtomicInteger processErr = new AtomicInteger();
 				if (!allInvoiceIds.isEmpty()) {
-					final AtomicBoolean hasError = new AtomicBoolean();
 					// Capture the gRPC context of the caller thread; workers
 					// re-attach it so Env.getCtx() returns the real Properties.
 					final io.grpc.Context grpcCtx = io.grpc.Context.current();
@@ -270,14 +268,25 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 									invoice.processIt(documentAction);
 									invoice.saveEx();
 									invoice.load(trx);
-									processOk.incrementAndGet();
+									// processIt may leave the invoice unfinished without throwing.
+									boolean isFailed = DocumentEngine.ACTION_Complete.equals(documentAction)
+											&& !invoice.isComplete();
+									if (isFailed) {
+										processErr.incrementAndGet();
+										if (invoice.getProcessMsg() != null) {
+											errorMsgMap.computeIfAbsent(
+													invoice.getProcessMsg() + " @Qty@: ",
+													k -> new LongAdder()).increment();
+										}
+									} else {
+										processOk.incrementAndGet();
+									}
 									MDocType docType = (MDocType) invoice.getC_DocTypeTarget();
-									String key = "OK | " + docType.getName() + " "
+									String key = (isFailed ? "@Error@ " : "OK | ") + docType.getName() + " "
 											+ invoice.getDocStatusName() + " @Qty@: ";
 									resultMsgMap.computeIfAbsent(key, k -> new LongAdder()).increment();
 								})).run();
 							} catch (Exception e) {
-								hasError.set(true);
 								processErr.incrementAndGet();
 								try {
 									MInvoice invoice = new MInvoice(getCtx(), invId, null);
@@ -361,14 +370,8 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 									"@Error@ @C_BPartner_ID@ @Qty@: " + bpErr.get());
 						}
 					}
-
-					// Close the batch only on a clean Complete run.
-					if (!hasError.get() && DocumentEngine.ACTION_Complete.equals(documentAction)) {
-						batch.load(null);
-						batch.setProcessed(true);
-						batch.saveEx();
-					}
 				}
+				closeBatchIfCompleted(batch, documentAction);
 			}
 			for (Map.Entry<String, LongAdder> entry : resultMsgMap.entrySet()) {
 				addLog(0, null, null, entry.getKey() + entry.getValue().sum());
@@ -389,6 +392,34 @@ public class GenerateInvoiceFromBatch extends GenerateInvoiceFromBatchAbstract
 						new Object[]{ getRecord_ID() }, null);
 			}
 		}
+	}
+
+	/**
+	 * Marks the batch as processed when the action is Complete and every line
+	 * has its invoice line and an invoice in a final state, no matter which
+	 * run completed each invoice.
+	 */
+	static void closeBatchIfCompleted(MInvoiceBatch batch, String documentAction) {
+		if (!DocumentEngine.ACTION_Complete.equals(documentAction)) {
+			return;
+		}
+		int totalLines = DB.getSQLValueEx(null,
+				"SELECT COUNT(*) FROM C_InvoiceBatchLine WHERE C_InvoiceBatch_ID = ?",
+				batch.getC_InvoiceBatch_ID());
+		int unfinishedLines = DB.getSQLValueEx(null,
+				"SELECT COUNT(*) FROM C_InvoiceBatchLine ibl"
+				+ " WHERE ibl.C_InvoiceBatch_ID = ?"
+				+ "   AND (ibl.C_InvoiceLine_ID IS NULL"
+				+ "        OR NOT EXISTS (SELECT 1 FROM C_Invoice i"
+				+ "                       WHERE i.C_Invoice_ID = ibl.C_Invoice_ID"
+				+ "                         AND i.DocStatus IN ('VO','RE','CO','CL')))",
+				batch.getC_InvoiceBatch_ID());
+		if (totalLines <= 0 || unfinishedLines != 0) {
+			return;
+		}
+		batch.load(null);
+		batch.setProcessed(true);
+		batch.saveEx();
 	}
 
 	private static String getInvoiceKey(int bpId, int locId, int docTypeId) {
