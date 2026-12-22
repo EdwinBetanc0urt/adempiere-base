@@ -2,6 +2,7 @@ package org.compiere.acct;
 
 import org.compiere.model.*;
 import org.compiere.util.Env;
+import org.compiere.util.Msg;
 
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -55,7 +56,7 @@ public class RevenueRecognitionRun extends Doc {
     @Override
     public ArrayList<Fact> createFacts(MAcctSchema mAcctSchema) {
         if(isReversed() && IsReverseGenerated()) {
-            p_Error = "Original Revenue Recognition Run not posted yet";
+            p_Error = Msg.getMsg(getCtx(), "OriginalDocumentNotPosted");
             return null;
         }
         Fact fact = new Fact(this, mAcctSchema, Fact.POST_Actual);
