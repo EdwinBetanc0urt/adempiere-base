@@ -178,7 +178,11 @@ public class MPeriod extends X_C_Period
 			rs = pstmt.executeQuery();
 			while (rs.next())
 			{
-				MPeriod period = new MPeriod(ctx, rs, trxName);
+				//	The cache is shared between threads: never keep the transaction of the caller,
+				//	otherwise other threads would wait for its connection
+				MPeriod period = new MPeriod(ctx, rs, null);
+				//	Already filtered by calendar, avoid to load the year later
+				period.m_C_Calendar_ID = C_Calendar_ID;
 				Integer key = Integer.valueOf(period.getC_Period_ID());
 				s_cache.put (key, period);
 				if (period.isStandardPeriod())

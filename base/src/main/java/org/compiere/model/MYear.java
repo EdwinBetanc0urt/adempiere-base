@@ -282,6 +282,8 @@ public class MYear extends X_C_Year
 			}
 			else
 			{
+				//	Work on an own instance, the found one is shared by the cache
+				period = new MPeriod(getCtx(), period.getC_Period_ID(), get_TrxName());
 				period.setC_Year_ID(this.getC_Year_ID());
 				period.setPeriodNo(month+1);
 				period.setName(name);
