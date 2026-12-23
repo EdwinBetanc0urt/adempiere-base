@@ -30,6 +30,7 @@ import java.util.logging.Level;
 import org.adempiere.core.domains.models.X_M_MatchPO;
 import org.adempiere.engine.CostEngineFactory;
 import org.adempiere.engine.IDocumentLine;
+import org.adempiere.exceptions.NoCurrencyConversionException;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
 import org.compiere.util.Env;
@@ -470,6 +471,7 @@ public class MMatchPO extends X_M_MatchPO implements IDocumentLine
 	/**
 	 * Get PriceActual from Invoice and convert it to Order Currency
 	 * @return Price Actual in Order Currency
+	 * @throws NoCurrencyConversionException if there is no conversion rate between both currencies
 	 */
 	public BigDecimal getInvoicePriceActual()
 	{
@@ -485,6 +487,13 @@ public class MMatchPO extends X_M_MatchPO implements IDocumentLine
 			priceActual = MConversionRate.convert(getCtx(), priceActual, invoiceCurrency_ID, orderCurrency_ID,
 										invoice.getDateInvoiced(), invoice.getC_ConversionType_ID(),
 										getAD_Client_ID(), getAD_Org_ID());
+			//	Without a rate the price cannot be compared with the order
+			if (priceActual == null)
+			{
+				throw new NoCurrencyConversionException(invoiceCurrency_ID, orderCurrency_ID,
+						invoice.getDateInvoiced(), invoice.getC_ConversionType_ID(),
+						getAD_Client_ID(), getAD_Org_ID());
+			}
 		}
 		return priceActual;
 	}
