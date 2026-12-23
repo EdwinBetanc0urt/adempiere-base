@@ -235,13 +235,15 @@ public class DatabaseColumn {
 				if (length == 0 && isCharacter()) {
 					return null;	//	The dictionary does not define the length
 				}
-				return family == Family.VARCHAR && size == length ? null : dictionaryType;
+				if (isWideEnough(family, length)) {
+					return null;
+				}
+				return dictionaryType;
 			case "CHAR":
 				if (length == 0 && isCharacter()) {
 					return null;
 				}
-				//	VARCHAR is valid for a CHAR of the dictionary
-				if ((family == Family.VARCHAR || family == Family.CHAR) && size == length) {
+				if (isWideEnough(family, length)) {
 					return null;
 				}
 				//	A longer CHAR would fill the existing values with blanks
@@ -249,6 +251,23 @@ public class DatabaseColumn {
 			default:
 				return null;
 		}
+	}
+
+	/**
+	 * A text column of the database that accepts every value of the length of the dictionary is not changed:
+	 * - a CHAR and a VARCHAR of the same length accept the same values (converting a CHAR changes the values it is
+	 *   read with, e.g. 'S  ' of AD_Role.UserLevel, the value of its list);
+	 * - a wider one is never made shorter: it would fail when a value does not fit, every time the column is
+	 *   synchronized, or it would lose room that the data uses (e.g. a message ID longer than the dictionary)
+	 * @param family family of the database column
+	 * @param length length of the dictionary
+	 * @return true when the database column is equal or wider
+	 */
+	private boolean isWideEnough(Family family, int length) {
+		if (family == Family.TEXT) {
+			return true;
+		}
+		return (family == Family.VARCHAR || family == Family.CHAR) && size >= length;
 	}
 
 	/**

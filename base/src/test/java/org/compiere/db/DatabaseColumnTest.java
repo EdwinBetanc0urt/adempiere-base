@@ -28,19 +28,25 @@ class DatabaseColumnTest {
 		"bytea|2147483647|0|BLOB|null",
 		"_text|2147483647|0|TEXT[]|null",
 		"varchar|60|0|NVARCHAR2(0)|null",
+		//	A CHAR and a VARCHAR of the same length accept the same values
+		"bpchar|60|0|NVARCHAR2(60)|null",
+		"bpchar|3|0|NVARCHAR2(3)|null",
+		//	Wider in the database: it is never made shorter
+		"varchar|255|0|VARCHAR2(40)|null",
+		"varchar|2147483647|0|NVARCHAR2(60)|null",
+		"varchar|5|0|CHAR(1)|null",
+		"bpchar|5|0|NVARCHAR2(3)|null",
+		"text|2147483647|0|NVARCHAR2(60)|null",
 		//	Size
 		"varchar|60|0|NVARCHAR2(255)|NVARCHAR2(255)",
-		"varchar|255|0|VARCHAR2(40)|VARCHAR2(40)",
-		"varchar|2147483647|0|NVARCHAR2(60)|NVARCHAR2(60)",
 		"numeric|14|2|NUMBER|NUMBER",
 		"numeric|10|0|NUMBER|NUMBER",
 		"numeric|14|2|NUMBER(10)|NUMBER(10)",
 		//	A longer CHAR would fill the values with blanks
 		"bpchar|1|0|CHAR(20)|VARCHAR2(20)",
-		"varchar|5|0|CHAR(1)|CHAR(1)",
+		"bpchar|3|0|NVARCHAR2(5)|NVARCHAR2(5)",
 		//	Type
-		"bpchar|60|0|NVARCHAR2(60)|NVARCHAR2(60)",
-		"text|2147483647|0|NVARCHAR2(60)|NVARCHAR2(60)",
+		"int4|10|0|NVARCHAR2(10)|NVARCHAR2(10)",
 		"varchar|2000|0|CLOB|CLOB",
 		"varchar|10|0|NUMBER(10)|NUMBER(10)",
 		"int4|10|0|NUMBER(10)|NUMBER(10)",
