@@ -77,6 +77,19 @@ class DatabaseColumnTest {
 		assertEquals(expected, new DatabaseColumn("x", typeName, 10, 0, false, false, databaseDefault).isSameDefault(dictionaryDefault));
 	}
 
+	@ParameterizedTest(name = "{0} => {1}")
+	@CsvSource(delimiter = '|', value = {
+		"bpchar|true",
+		"character|true",
+		"char|true",
+		"varchar|false",
+		"text|false",
+		"numeric|false",
+	})
+	void detectsFixedCharacter(String typeName, boolean expected) {
+		assertEquals(expected, new DatabaseColumn("x", typeName, 3, 0, false, false, null).isFixedCharacter());
+	}
+
 	@Test
 	void splitsStatementsOutsideQuotes() {
 		assertEquals(List.of("ALTER TABLE x ALTER COLUMN y SET DEFAULT 'a; b''s; c'", "UPDATE x SET y=1"),

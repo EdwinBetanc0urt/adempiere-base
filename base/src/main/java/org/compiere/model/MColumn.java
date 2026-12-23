@@ -1019,6 +1019,10 @@ public class MColumn extends X_AD_Column
 		sql.append(alterColumn).append(" TYPE ").append(requiredType);
 		if (current.isCharacter() && (isNumber || requiredType.startsWith("DATE"))) {
 			sql.append(" USING ").append(source).append("::").append(requiredType);
+		} else if (current.isFixedCharacter() && isTextType(requiredType)) {
+			//	A CHAR value is read with its trailing blanks (e.g. 'S  ' of AD_Role.UserLevel, the value of its list) and a
+			//	plain cast to text drops them: the value is kept as it was read
+			sql.append(" USING RPAD(").append(columnName).append("::TEXT, ").append(current.getSize()).append(")");
 		}
 		sql.append(end);
 		//	Keep the default value of the database when the dictionary does not define it
@@ -1031,6 +1035,13 @@ public class MColumn extends X_AD_Column
 			.append("END $sync$");
 		return sql.toString();
 	}	//	getSQLModifyType
+
+	/**	The type, in Oracle notation, stores text	*/
+	private static boolean isTextType(String type) {
+		String upperType = type.toUpperCase();
+		return upperType.startsWith("VARCHAR2") || upperType.startsWith("NVARCHAR2")
+				|| upperType.startsWith("CHAR") || upperType.startsWith("CLOB");
+	}
 
 	/**
 	 * 	Get SQL Data Type

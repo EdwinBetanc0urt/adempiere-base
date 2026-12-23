@@ -114,6 +114,13 @@ public class DatabaseColumn {
 		return family == Family.INTEGER || (family == Family.NUMERIC && !isUnlimitedNumeric() && scale == 0);
 	}
 
+	/**
+	 * The column has a fixed length text (CHAR): its values are read with trailing blanks
+	 */
+	public boolean isFixedCharacter() {
+		return getFamily() == Family.CHAR;
+	}
+
 	/**	Stores text	*/
 	public boolean isCharacter() {
 		Family family = getFamily();
