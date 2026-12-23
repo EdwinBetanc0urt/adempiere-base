@@ -34,6 +34,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,6 +71,7 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 	private int columnSynchronizedCount = 0;
 	private int columnErrorCount = 0;
 	private int skippedCount = 0;
+	private int viewErrorCount = 0;
 
 	@Override
 	protected void prepare()
@@ -110,6 +112,7 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 					log.info("Tables: " + tableCount + "/" + tableIds.length);
 				}
 			}
+			listViewDifferences(databaseColumns);
 		} finally {
 			setLockTimeout(false);
 		}
@@ -120,7 +123,8 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 			+ " | @AD_Table_ID@ @Error@ " + tableErrorCount
 			+ " | @AD_Column_ID@: " + columnSynchronizedCount + "/" + columnCount
 			+ " | @AD_Column_ID@ @Error@ " + columnErrorCount
-			+ (onlyMissing ? " | " + skippedCount + " differences listed, not synchronized" : ""));
+			+ (onlyMissing ? " | " + skippedCount + " differences listed, not synchronized" : "")
+			+ (viewErrorCount > 0 ? " | @IsView@ @Error@ " + viewErrorCount + " (listed, not synchronized)" : ""));
 	}
 
 	/**
@@ -168,6 +172,37 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 			}
 		}
 		clearRequiresSync(upToDateColumnIds);
+	}
+
+	/**
+	 * List the views of the dictionary that do not exist in the database, and the columns of a view that the view of the
+	 * database does not have. A view is created by its own script, so it is only listed, never synchronized
+	 * @param databaseColumns columns of the database by table, the views included
+	 */
+	private void listViewDifferences(Map<String, Map<String, DatabaseColumn>> databaseColumns) {
+		String sql = "SELECT t.TableName, c.ColumnName FROM AD_Table t "
+			+ "LEFT JOIN AD_Column c ON (c.AD_Table_ID = t.AD_Table_ID AND c.IsActive = 'Y' "
+			+ "AND (c.ColumnSQL IS NULL OR TRIM(c.ColumnSQL) = '')) "
+			+ "WHERE t.IsView = 'Y' AND t.IsActive = 'Y' "
+			+ "ORDER BY t.TableName, c.ColumnName";
+		Set<String> missingViews = new HashSet<>();
+		DB.runResultSet(get_TrxName(), sql, null, resultSet -> {
+			while (resultSet.next()) {
+				String viewName = resultSet.getString(1);
+				String columnName = resultSet.getString(2);
+				//	A view always has columns: without them it does not exist
+				Map<String, DatabaseColumn> viewColumns = databaseColumns.get(viewName.toLowerCase());
+				if (viewColumns == null) {
+					if (missingViews.add(viewName.toLowerCase())) {
+						viewErrorCount++;
+						addLog("@Error@ @IsView@ " + viewName + ": the view does not exist in the database (not synchronized)");
+					}
+				} else if (columnName != null && !viewColumns.containsKey(columnName.toLowerCase())) {
+					viewErrorCount++;
+					addLog("@Error@ @IsView@ " + viewName + "." + columnName + ": the column does not exist in the view (not synchronized)");
+				}
+			}
+		}).onFailure(throwable -> addLog("@Error@ @IsView@ " + throwable.getLocalizedMessage()));
 	}
 
 	/**	The column was renamed in the dictionary and the database still has the previous one	*/
