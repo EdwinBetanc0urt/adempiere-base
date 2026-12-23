@@ -1330,7 +1330,10 @@ public class MColumn extends X_AD_Column
 						if (Util.isEmpty(statement, true)) {
 							continue;
 						}
-						if (statement.trim().toUpperCase().matches("(?s).*\\sSET\\s+NOT\\s+NULL$")) {
+						//	The primary key of a key column added to a table with rows fails too (the column has no values yet,
+						//	or the table already has another primary key): it is applied apart, after the column
+						if (statement.trim().toUpperCase().matches("(?s).*\\sSET\\s+NOT\\s+NULL$")
+								|| statement.trim().toUpperCase().matches("(?s).*\\sADD\\s+CONSTRAINT\\s+\\S+\\s+PRIMARY\\s+KEY\\s*\\(.*")) {
 							notNullStatements.add(statement);
 						} else {
 							hardStatements.add(statement);
@@ -1379,7 +1382,9 @@ public class MColumn extends X_AD_Column
 									}
 								} catch (Exception e) {
 									isNotNullPending = true;
-									String message = tableName + "." + getColumnName() + ": NOT NULL not applied: " + e.getLocalizedMessage();
+									String message = tableName + "." + getColumnName()
+											+ (notNullStatement.toUpperCase().contains(" PRIMARY KEY") ? ": PRIMARY KEY not applied: " : ": NOT NULL not applied: ")
+											+ e.getLocalizedMessage();
 									log.warning(message);
 									returnMessage += "<br>" + "@Error@ " + message;
 								}
