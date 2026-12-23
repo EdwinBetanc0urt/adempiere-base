@@ -13,6 +13,9 @@
  *****************************************************************************/
 package org.adempiere.exceptions;
 
+import java.io.PrintStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.Properties;
 
 import org.compiere.util.CLogger;
@@ -72,6 +75,19 @@ public class AdempiereException extends RuntimeException {
 		return msg;
 	}
 	
+	/**
+	 * The message is translated from the database, so the text is built before taking the stream:
+	 * otherwise all threads that write to the same stream wait for the query of this one.
+	 */
+	@Override
+	public void printStackTrace(PrintStream stream) {
+		StringWriter stackTrace = new StringWriter();
+		PrintWriter writer = new PrintWriter(stackTrace);
+		super.printStackTrace(writer);
+		writer.flush();
+		stream.print(stackTrace);
+	}
+
 	protected Properties getCtx() {
 		return Env.getCtx();
 	}

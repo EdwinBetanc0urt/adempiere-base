@@ -16,7 +16,7 @@
  *****************************************************************************/
 package org.compiere.util;
 
-import java.io.OutputStreamWriter;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.UnsupportedEncodingException;
 import java.sql.DriverManager;
@@ -61,11 +61,9 @@ public class CLogConsole extends Handler
 	}	// CLogConsole
 
 	/**	Printed header			*/
-    private boolean 	m_doneHeader = false;
-    /** Normal Writer			*/
-    private PrintWriter	m_writerOut = null;
-    /** Error Writer			*/
-    private PrintWriter	m_writerErr = null;
+    private volatile boolean 	m_doneHeader = false;
+    /** Closed					*/
+    private volatile boolean	m_isClosed = false;
 
     /**
      * 	Initialize
@@ -73,25 +71,6 @@ public class CLogConsole extends Handler
     private void initialize()
     {
     //	System.out.println("CLogConsole.initialize");
-		//	Set Writers
-		String encoding = getEncoding();
-		if (encoding != null)
-		{
-		    try 
-		    {
-		    	m_writerOut = new PrintWriter(new OutputStreamWriter(System.out, encoding));
-		    	m_writerErr = new PrintWriter(new OutputStreamWriter(System.err, encoding));
-		    }
-		    catch (UnsupportedEncodingException ex) 
-		    {
-				reportError ("Opening encoded Writers", ex, ErrorManager.OPEN_FAILURE);
-		    }
-		}
-		if (m_writerOut == null)
-			m_writerOut = new PrintWriter(System.out);
-		if (m_writerErr == null)
-			m_writerErr = new PrintWriter(System.err);
-		
     	//	Formatting
 		setFormatter(CLogFormatter.get());
 		//	Default Level
@@ -111,9 +90,7 @@ public class CLogConsole extends Handler
 		throws SecurityException, java.io.UnsupportedEncodingException
 	{
 		super.setEncoding (encoding);
-		// Replace the current writer with a writer for the new encoding.
 		flush ();
-		initialize();
 	}	//	setEncoding
 
     
@@ -131,7 +108,7 @@ public class CLogConsole extends Handler
 		super.setLevel (newLevel);
 		boolean enableJDBC = newLevel == Level.FINEST;
 		if (enableJDBC)
-			DriverManager.setLogWriter(m_writerOut);	//	lists Statements
+			DriverManager.setLogWriter(new PrintWriter(System.out, true));	//	lists Statements
 		else
 			DriverManager.setLogWriter(null);
 	}	//	setLevel
@@ -143,14 +120,20 @@ public class CLogConsole extends Handler
 	 */
 	public void publish (LogRecord record)
 	{
-		if (!isLoggable (record) || m_writerOut == null)
+		if (m_isClosed || !isLoggable (record))
 			return;
 		
 		//	Format
 		String msg = null;
+		String head = null;
 		try
 		{
 			msg = getFormatter().format (record);
+			if (!m_doneHeader)
+			{
+				head = getFormatter().getHead (this);
+				m_doneHeader = true;
+			}
 		}
 		catch (Exception ex)
 		{
@@ -160,23 +143,13 @@ public class CLogConsole extends Handler
 		//	Output
 		try
 		{
-			if (!m_doneHeader)
-			{
-				m_writerOut.write (getFormatter().getHead (this));
-				m_doneHeader = true;
-			}
+			if (head != null)
+				write (System.out, head);
 			if (record.getLevel() == Level.SEVERE 
 				|| record.getLevel() == Level.WARNING)
-			{
-				flush();
-				m_writerErr.write (msg);
-				flush();
-			}
+				write (System.err, msg);
 			else
-			{
-				m_writerOut.write (msg);
-				m_writerOut.flush();
-			}
+				write (System.out, msg);
 		}
 		catch (Exception ex)
 		{
@@ -185,29 +158,32 @@ public class CLogConsole extends Handler
 	}	// publish
 
 	/**
+	 * 	Write the text at once.
+	 * 	It only takes the lock of the stream. A shared writer over the stream adds its own lock, and
+	 * 	it is a deadlock with a thread that already has the stream and writes a log, such as
+	 * 	Throwable.printStackTrace() of an exception that needs the database to get its message.
+	 *	@param stream standard output or error
+	 *	@param text text
+	 *	@throws UnsupportedEncodingException
+	 */
+	private void write (PrintStream stream, String text) throws UnsupportedEncodingException
+	{
+		if (text == null || text.length() == 0)
+			return;
+		String encoding = getEncoding();
+		byte[] bytes = encoding != null ? text.getBytes(encoding) : text.getBytes();
+		stream.write (bytes, 0, bytes.length);
+		stream.flush();
+	}	//	write
+
+	/**
 	 *	Flush
 	 *	@see java.util.logging.Handler#flush()
 	 */
 	public void flush ()
 	{
-		try
-		{
-			if (m_writerOut != null)
-				m_writerOut.flush();
-		}
-		catch (Exception ex)
-		{
-			reportError ("flush out", ex, ErrorManager.FLUSH_FAILURE);
-		}
-		try
-		{
-			if (m_writerErr != null)
-				m_writerErr.flush();
-		}
-		catch (Exception ex)
-		{
-			reportError ("flush err", ex, ErrorManager.FLUSH_FAILURE);
-		}
+		System.out.flush();
+		System.err.flush();
 	}	// flush
 
 	/**
@@ -218,42 +194,24 @@ public class CLogConsole extends Handler
 	 */
 	public void close () throws SecurityException
 	{
-		if (m_writerOut == null)
+		if (m_isClosed)
 			return;
+		m_isClosed = true;
 
 		//	Write Tail
 		try
 		{
 			if (!m_doneHeader)
-				m_writerOut.write (getFormatter().getHead(this));
+				write (System.out, getFormatter().getHead(this));
 			//
-			m_writerOut.write (getFormatter().getTail(this));
+			write (System.out, getFormatter().getTail(this));
 		}
 		catch (Exception ex)
 		{
 			reportError ("tail", ex, ErrorManager.WRITE_FAILURE);
 		}
-		//
+		//	The standard streams are of the whole application, they are not closed
 		flush();
-		//	Close
-		try
-		{
-			m_writerOut.close();
-		}
-		catch (Exception ex)
-		{
-			reportError ("close out", ex, ErrorManager.CLOSE_FAILURE);
-		}
-		m_writerOut = null;
-		try
-		{
-			m_writerErr.close();
-		}
-		catch (Exception ex)
-		{
-			reportError ("close err", ex, ErrorManager.CLOSE_FAILURE);
-		}
-		m_writerErr = null;
 	}	// close
 	
 	/**

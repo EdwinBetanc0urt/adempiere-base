@@ -29,6 +29,8 @@ import java.util.Date;
 import java.util.Hashtable;
 import java.util.Map;
 import java.util.Optional;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.Properties;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -1252,18 +1254,23 @@ public class SessionManager {
 			;
 			pstmt = DB.prepareStatement(sql, null);
 			rs = pstmt.executeQuery();
+			//	Release the connection before loading the defaults, each one takes its own connection
+			List<String[]> defaultColumns = new ArrayList<String[]>();
 			while (rs.next()) {
-				loadDefault (context, rs.getString(1), rs.getString(2));
+				defaultColumns.add(new String[] { rs.getString(1), rs.getString(2) });
 			}
 			rs.close();
 			pstmt.close();
+			for (String[] defaultColumn : defaultColumns) {
+				loadDefault (context, defaultColumn[0], defaultColumn[1]);
+			}
 		} catch (SQLException e) {
 			log.log(Level.WARNING, "loadPreferences", e);
 			e.printStackTrace();
 		} finally {
-			pstmt = null;
-			rs = null;
 			DB.close(rs, pstmt);
+			rs = null;
+			pstmt = null;
 		}
 		//	Country
 		MCountry country = getDefaultCountry(context);
