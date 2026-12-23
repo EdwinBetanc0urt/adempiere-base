@@ -342,6 +342,13 @@ public class CalloutProject extends CalloutEngine
 			return "";
 		}
 
+		//	Without QtyEntered in the tab there is nothing to convert from: keep the current quantity
+		if (tab.getField("QtyEntered") == null
+				&& (field.getColumnName().equals("M_Product_ID")
+					|| field.getColumnName().equals("C_UOM_ID"))) {
+			return "";
+		}
+
 		int uOmToId = Env.getContextAsInt(ctx, windowNo, "C_UOM_ID");
 		//	get values
 		if(tab.getValue("M_Product_ID") != null){
