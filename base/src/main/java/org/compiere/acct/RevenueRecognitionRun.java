@@ -2,6 +2,7 @@ package org.compiere.acct;
 
 import org.compiere.model.*;
 import org.compiere.util.Env;
+import org.compiere.util.Msg;
 
 import java.math.BigDecimal;
 import java.sql.ResultSet;
@@ -43,8 +44,21 @@ public class RevenueRecognitionRun extends Doc {
         return Env.ZERO;
     }
 
+    /**
+     * A reversal always copies the accounting of the run it reverses, so it cancels the same
+     * accounted amount whatever the rate of the reversal date is.
+     */
+    @Override
+    public Boolean isReverseWithOriginalAccounting() {
+        return new MRevenueRecognitionRun(getCtx(), getReversalId(), getTrxName()).isPosted();
+    }
+
     @Override
     public ArrayList<Fact> createFacts(MAcctSchema mAcctSchema) {
+        if(isReversed() && IsReverseGenerated()) {
+            p_Error = Msg.getMsg(getCtx(), "OriginalDocumentNotPosted");
+            return null;
+        }
         Fact fact = new Fact(this, mAcctSchema, Fact.POST_Actual);
         MAccount revenue = (MAccount) recognitionPlan.getP_Revenue_A();
         MAccount unEarnedRevenue = (MAccount) recognitionPlan.getUnEarnedRevenue_A();

@@ -1082,6 +1082,22 @@ public class DB_PostgreSQL implements AdempiereDatabase
 			return true;
 	}
 
+	@Override
+	public boolean advanceSequence(String name, int next, String trxName) {
+		String sequenceName = name.toLowerCase();
+		//	Returns a row only when the sequence is behind, so it never goes backwards
+		String sql = "SELECT setval('" + sequenceName + "', ?, false) FROM " + sequenceName
+				+ " WHERE last_value + CASE WHEN is_called THEN 1 ELSE 0 END < ?";
+		return DB.getSQLValueEx(trxName, sql, next, next) > 0;
+	}
+
+	@Override
+	public boolean isSequenceExists(String name, String trxName) {
+		return DB.getSQLValueEx(trxName,
+				"SELECT COUNT(*) FROM pg_class WHERE oid = to_regclass(?) AND relkind = 'S'",
+				name.toLowerCase()) > 0;
+	}
+
 	public boolean isQueryTimeoutSupported() {
 		return false;
 	}

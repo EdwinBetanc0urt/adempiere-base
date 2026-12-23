@@ -33,12 +33,17 @@ public abstract class RfQCreatePOAbstract extends SvrProcess {
 	private static final int ID_FOR_PROCESS = 266;
 	/**	Parameter Name for Document Type	*/
 	public static final String C_DOCTYPE_ID = "C_DocType_ID";
+	/**	Parameter Name for Document Action	*/
+	public static final String DOCACTION = "DocAction";
 	/**	Parameter Value for Document Type	*/
 	private int docTypeId;
+	/**	Parameter Value for Document Action	*/
+	private String docAction;
 
 	@Override
 	protected void prepare() {
 		docTypeId = getParameterAsInt(C_DOCTYPE_ID);
+		docAction = getParameterAsString(DOCACTION);
 	}
 
 	/**	 Getter Parameter Value for Document Type	*/
@@ -49,6 +54,16 @@ public abstract class RfQCreatePOAbstract extends SvrProcess {
 	/**	 Setter Parameter Value for Document Type	*/
 	protected void setDocTypeId(int docTypeId) {
 		this.docTypeId = docTypeId;
+	}
+
+	/**	 Getter Parameter Value for Document Action	*/
+	protected String getDocAction() {
+		return docAction;
+	}
+
+	/**	 Setter Parameter Value for Document Action	*/
+	protected void setDocAction(String docAction) {
+		this.docAction = docAction;
 	}
 
 	/**	 Getter Parameter Value for Process ID	*/

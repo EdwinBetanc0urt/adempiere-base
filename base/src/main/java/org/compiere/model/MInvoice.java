@@ -1413,17 +1413,22 @@ public class MInvoice extends X_C_Invoice implements DocAction , DocumentReversa
 	}	//	invalidateIt
 
 	private void validateOrderDate(List<MInvoiceLine> lines) {
-		Map<String, Timestamp> orderErrors = new HashMap<>();
+		if (lines.stream().noneMatch(invoiceLine -> invoiceLine.getC_OrderLine_ID() > 0))
+			return;
+		Map<String, Timestamp> orderErrors = new LinkedHashMap<>();
 		SimpleDateFormat dateFormat = DisplayType.getDateFormat(DisplayType.Date);
-		lines.parallelStream()
-				.filter(invoiceLine -> invoiceLine.getC_OrderLine_ID() > 0)
-				.forEach(invoiceLine -> {
-			MOrder order = new MOrder(getCtx(), invoiceLine.getC_OrderLine().getC_Order_ID(), get_TrxName());
-			if(order.getDateAcct().after(getDateAcct())) {
-				if(!orderErrors.containsKey(order.getDocumentNo())) {
-					orderErrors.put(order.getDocumentNo(), order.getDateAcct());
-				}
+		final String sql = "SELECT DISTINCT o.DocumentNo, o.DateAcct "
+				+ "FROM C_InvoiceLine il "
+				+ "INNER JOIN C_OrderLine ol ON (ol.C_OrderLine_ID = il.C_OrderLine_ID) "
+				+ "INNER JOIN C_Order o ON (o.C_Order_ID = ol.C_Order_ID) "
+				+ "WHERE il.C_Invoice_ID = ? AND o.DateAcct > ? "
+				+ "ORDER BY o.DocumentNo";
+		DB.runResultSet(get_TrxName(), sql, List.of(getC_Invoice_ID(), getDateAcct()), resultSet -> {
+			while (resultSet.next()) {
+				orderErrors.putIfAbsent(resultSet.getString(1), resultSet.getTimestamp(2));
 			}
+		}).onFailure(throwable -> {
+			throw new AdempiereException(throwable);
 		});
 		if(!orderErrors.isEmpty()) {
 			StringBuilder errors = new StringBuilder();

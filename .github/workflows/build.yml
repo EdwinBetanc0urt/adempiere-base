@@ -27,6 +27,12 @@ on:
         - test/**
         - release/**
 
+# A push to a branch with an open pull request triggers both events on the same
+# commit: keep only the latest run per branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
 
@@ -45,6 +51,12 @@ jobs:
           java-package: 'jdk'
           java-version: 17
           architecture: x64
+
+      # Caches the Gradle dependencies between runs, so each run does not
+      # download every artifact again from Maven Central (which answers
+      # 429 Too Many Requests when the runner's shared IP goes over its limit).
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Build with Gradle
         run: gradle build
