@@ -476,6 +476,9 @@ public class MRevenueRecognitionRun extends X_C_RevenueRecognition_Run implement
 		reverse.setRecognizedAmt(getRecognizedAmt().negate());
 		reverse.setSourceRecognizedAmt(getSourceRecognizedAmt().negate());
 		reverse.setReversal(true);
+		//	Needed before completing: immediate accounting posts the reversal from the original
+		reverse.setReversal_ID(getC_RevenueRecognition_Run_ID());
+		reverse.setPosted(false);
 		reverse.setDocStatus(DOCSTATUS_Drafted);
 		reverse.setDocAction(DOCACTION_Complete);
 		reverse.saveEx();
@@ -486,7 +489,6 @@ public class MRevenueRecognitionRun extends X_C_RevenueRecognition_Run implement
 		String newStatus = isVoided? DOCSTATUS_Voided: DOCSTATUS_Reversed;
 		reverse.setDocStatus(newStatus);
 		reverse.setDocAction(DOCACTION_None);
-		reverse.setReversal_ID(getC_RevenueRecognition_Run_ID());
 		reverse.saveEx();
 		setReversal_ID(reverse.getC_RevenueRecognition_Run_ID());
 		setDocStatus(newStatus);

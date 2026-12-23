@@ -70,7 +70,10 @@ public class MWorkflow extends X_AD_Workflow
 
 
 	/**
-	 * 	Get Workflow from Cache
+	 * 	Get Workflow from Cache.
+	 * 	The cached workflow is reused only when it was loaded with the same context: the workflow
+	 * 	context is inherited by the processes and activities it starts, so a workflow cached with
+	 * 	another session context would run them as that session (user, role, client).
 	 *	@param ctx context
 	 *	@param AD_Workflow_ID id
 	 *	@return workflow
@@ -78,7 +81,7 @@ public class MWorkflow extends X_AD_Workflow
 	public static MWorkflow get (Properties ctx, int AD_Workflow_ID)
 	{
 		MWorkflow retValue = (MWorkflow)s_cache.get(AD_Workflow_ID);
-		if (retValue != null)
+		if (retValue != null && retValue.getCtx() == ctx)
 			return retValue;
 		retValue = new MWorkflow (ctx, AD_Workflow_ID, null);
 		if (retValue.get_ID() != 0)

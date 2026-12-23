@@ -207,6 +207,46 @@ public class X_C_RfQResponseLineQty extends PO implements I_C_RfQResponseLineQty
 		return bd;
 	}
 
+	/** Set Awarded Quantity.
+		@param QtyAwarded 
+		Quantity awarded to the vendor by the winner selection process
+	  */
+	public void setQtyAwarded (BigDecimal QtyAwarded)
+	{
+		set_Value (COLUMNNAME_QtyAwarded, QtyAwarded);
+	}
+
+	/** Get Awarded Quantity.
+		@return Quantity awarded to the vendor by the winner selection process
+	  */
+	public BigDecimal getQtyAwarded () 
+	{
+		BigDecimal bd = (BigDecimal)get_Value(COLUMNNAME_QtyAwarded);
+		if (bd == null)
+			 return Env.ZERO;
+		return bd;
+	}
+
+	/** Set Offered Quantity.
+		@param QtyOffered 
+		Quantity the vendor can supply in its quotation response
+	  */
+	public void setQtyOffered (BigDecimal QtyOffered)
+	{
+		set_Value (COLUMNNAME_QtyOffered, QtyOffered);
+	}
+
+	/** Get Offered Quantity.
+		@return Quantity the vendor can supply in its quotation response
+	  */
+	public BigDecimal getQtyOffered () 
+	{
+		BigDecimal bd = (BigDecimal)get_Value(COLUMNNAME_QtyOffered);
+		if (bd == null)
+			 return Env.ZERO;
+		return bd;
+	}
+
 	/** Set Ranking.
 		@param Ranking 
 		Relative Rank Number

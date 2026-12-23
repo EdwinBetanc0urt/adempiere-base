@@ -832,6 +832,34 @@ public class X_C_Order extends PO implements I_C_Order, I_Persistent
 		return ii.intValue();
 	}
 
+	public I_C_RfQ getC_RfQ() throws RuntimeException
+    {
+		return (I_C_RfQ)MTable.get(getCtx(), I_C_RfQ.Table_Name)
+			.getPO(getC_RfQ_ID(), get_TrxName());	}
+
+	/** Set RfQ.
+		@param C_RfQ_ID 
+		Request for Quotation
+	  */
+	public void setC_RfQ_ID (int C_RfQ_ID)
+	{
+		if (C_RfQ_ID < 1) 
+			set_Value (COLUMNNAME_C_RfQ_ID, null);
+		else 
+			set_Value (COLUMNNAME_C_RfQ_ID, Integer.valueOf(C_RfQ_ID));
+	}
+
+	/** Get RfQ.
+		@return Request for Quotation
+	  */
+	public int getC_RfQ_ID () 
+	{
+		Integer ii = (Integer)get_Value(COLUMNNAME_C_RfQ_ID);
+		if (ii == null)
+			 return 0;
+		return ii.intValue();
+	}
+
 	public I_C_SalesRegion getC_SalesRegion() throws RuntimeException
     {
 		return (I_C_SalesRegion)MTable.get(getCtx(), I_C_SalesRegion.Table_Name)

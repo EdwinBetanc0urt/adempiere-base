@@ -23,6 +23,7 @@ import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -38,6 +39,7 @@ import org.adempiere.core.domains.models.X_AD_WF_Node;
 import org.adempiere.core.domains.models.X_AD_Workflow;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.model.GenericPO;
+import org.compiere.db.DatabaseColumn;
 import org.compiere.util.CCache;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
@@ -833,14 +835,17 @@ public class MTable extends X_AD_Table
 		boolean hasParents = false;
 		StringBuffer constraints = new StringBuffer();
 		getColumns(true);
+		boolean isFirstColumn = true;
 		for (int i = 0; i < columns.size(); i++) {
 			MColumn column = columns.get(i);
 			String colSQL = column.getSQLDDL();
 			if ( colSQL != null )
 			{
-				if (i > 0)
+				//	The first column of the list can be virtual
+				if (!isFirstColumn)
 					sb.append(", ");
-					sb.append(column.getSQLDDL());
+				sb.append(colSQL);
+				isFirstColumn = false;
 			}
 			else // virtual column
 				continue;
@@ -1420,7 +1425,7 @@ public class MTable extends X_AD_Table
 			DatabaseMetaData md = conn.getMetaData();
 			String catalog = DB.getDatabase().getCatalog();
 			String schema = DB.getDatabase().getSchema();
-			String[] tableTypes = {"TABLE"};
+			String[] tableTypes = {"TABLE", "PARTITIONED TABLE"};
 			String tableName = oldTableName;
 
 			// Find the old table
@@ -1437,6 +1442,9 @@ public class MTable extends X_AD_Table
 				rs = md.getTables(catalog, schema, tableName, tableTypes);
 				while (rs.next())
 				{
+					//	The name is a pattern (the underscore is any character)
+					if (!tableName.equalsIgnoreCase(rs.getString("TABLE_NAME")))
+						continue;
 					oldTableExists = true;
 					break;
 				}
@@ -1456,6 +1464,8 @@ public class MTable extends X_AD_Table
 			rs = md.getTables(catalog, schema, tableName, tableTypes);
 			while (rs.next())
 			{
+				if (!tableName.equalsIgnoreCase(rs.getString("TABLE_NAME")))
+					continue;
 				newTableExists = true;
 				break;
 			}
@@ -1501,9 +1511,15 @@ public class MTable extends X_AD_Table
 			
 			if (!isOnlyReport)
 			{
+				Trx trx = trxName == null || trxName.isEmpty() ? null : Trx.get(trxName, true);
+				Savepoint savepoint = trx == null ? null : trx.setSavepoint(null);
 				try {
 					log.info("Syncing table " + this.getTableName() + ": " + sql);
-					DB.executeUpdateMultiple(sql, false, trxName);
+					//	An error of a previous statement is not an error of this table
+					CLogger.resetLast();
+					for (String statement : DatabaseColumn.splitStatements(sql)) {
+						DB.executeUpdate(statement, false, trxName);
+					}
 					DB.commit(true, trxName);
 					Exception error = CLogger.retrieveException();
 					if (error == null)
@@ -1543,6 +1559,14 @@ public class MTable extends X_AD_Table
 				catch (Exception e) 
 				{
 				
+					//	Undo the failed statement, so the transaction can still be used
+					if (trx != null) {
+						try {
+							trx.rollback(savepoint);
+						} catch (SQLException rollbackException) {
+							trx.rollback();
+						}
+					}
 					log.severe("Manual intervention required: Cannot sync table: " + getTableName());
 					returnMessage += "@Error@: " + MSG_ErrorSynchronizingChanges + " " + getTableName();
 					returnMessage += "\n" + sql; 

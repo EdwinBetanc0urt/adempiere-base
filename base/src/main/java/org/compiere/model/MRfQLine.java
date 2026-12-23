@@ -213,4 +213,19 @@ public class MRfQLine extends X_C_RfQLine
 		return true;
 	}	//	beforeSave
 
+	/**
+	 * 	After Delete: release the requisition lines quoted in this line
+	 *	@param success success
+	 *	@return success
+	 */
+	@Override
+	protected boolean afterDelete (boolean success)
+	{
+		if (!success)
+			return success;
+		DB.executeUpdateEx("UPDATE M_RequisitionLine SET C_RfQLine_ID = NULL WHERE C_RfQLine_ID = ?",
+				new Object[]{get_ID()}, get_TrxName());
+		return success;
+	}	//	afterDelete
+
 }	//	MRfQLine
