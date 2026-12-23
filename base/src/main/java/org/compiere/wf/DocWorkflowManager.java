@@ -94,7 +94,7 @@ public class DocWorkflowManager implements DocWorkflowMgr
 		boolean started = false;
 		for (int i = 0; i < wfs.length; i++)
 		{
-			MWorkflow wf = wfs[i];
+			MWorkflow wf = MWorkflow.get(document.getCtx(), wfs[i].getAD_Workflow_ID());
 			//	We have a Document Workflow
 			String logic = wf.getDocValueLogic();
 			if (logic == null || logic.length() == 0)

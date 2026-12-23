@@ -162,6 +162,32 @@ public interface I_C_RfQResponseLineQty
 	  */
 	public BigDecimal getPrice();
 
+    /** Column name QtyAwarded */
+    public static final String COLUMNNAME_QtyAwarded = "QtyAwarded";
+
+	/** Set Awarded Quantity.
+	  * Quantity awarded to the vendor by the winner selection process
+	  */
+	public void setQtyAwarded (BigDecimal QtyAwarded);
+
+	/** Get Awarded Quantity.
+	  * Quantity awarded to the vendor by the winner selection process
+	  */
+	public BigDecimal getQtyAwarded();
+
+    /** Column name QtyOffered */
+    public static final String COLUMNNAME_QtyOffered = "QtyOffered";
+
+	/** Set Offered Quantity.
+	  * Quantity the vendor can supply in its quotation response
+	  */
+	public void setQtyOffered (BigDecimal QtyOffered);
+
+	/** Get Offered Quantity.
+	  * Quantity the vendor can supply in its quotation response
+	  */
+	public BigDecimal getQtyOffered();
+
     /** Column name Ranking */
     public static final String COLUMNNAME_Ranking = "Ranking";
 

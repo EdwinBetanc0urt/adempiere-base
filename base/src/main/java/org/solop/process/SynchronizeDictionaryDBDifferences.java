@@ -18,42 +18,269 @@
 
 package org.solop.process;
 
+import org.adempiere.core.domains.models.I_AD_Column;
+import org.adempiere.core.domains.models.I_AD_Table;
+import org.adempiere.exceptions.AdempiereException;
+import org.compiere.db.DatabaseColumn;
 import org.compiere.model.MColumn;
+import org.compiere.model.MTable;
 import org.compiere.model.Query;
-import org.compiere.process.ProcessInfo;
 import org.compiere.util.DB;
+import org.compiere.util.Msg;
 import org.compiere.util.Trx;
-import org.eevolution.services.dsl.ProcessBuilder;
+import org.compiere.util.Util;
 
-import java.util.concurrent.atomic.AtomicInteger;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** Generated Process for (Synchronize Dictionary DataBase Differences)
  *  @author Gabriel Escalona
  *  @version Release 3.9.4
  *
+ *  Compares every active table of the dictionary, and every column of it, with the database: existence, data type, size,
+ *  mandatory and default value. Only what is different is synchronized, and it is compared again after the change.
+ *  A table or column that fails is reported in the log and the next ones continue, until the end of the dictionary.
+ *
  *  The optional parameter <code>OnlyMissing</code> (not shown in the window, used by the migrator) restricts the
  *  synchronization to what does not exist in the database (tables and columns): the differences of an existing
  *  column (mandatory, default, type) are listed in the log and are not changed.
- *  A table or column that fails is reported in the log and the next ones continue.
  */
 public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBDifferencesAbstract
 {
 	/**	Only create the missing tables and columns	*/
 	public static final String PARAMETER_ONLY_MISSING = "OnlyMissing";
-	/**	Inconsistency type of a column that does not exist in the database	*/
-	private static final String INCONSISTENCY_NOT_EXISTS = "NE";
-	/**	View registered in the dictionary that does not exist in the database	*/
-	private static final String ELEMENT_VIEW = "VW";
-	/**	View column registered in the dictionary that does not exist in the database view	*/
-	private static final String ELEMENT_VIEW_COLUMN = "VC";
+	/**	Time to wait for a table in use by another session: without a limit it would stop the process	*/
+	private static final String LOCK_TIMEOUT = "30s";
+
+	/**	Technical tables filled with SQL: their structure belongs to the code (the key of the dictionary would reject the inserts)	*/
+	private static final Set<String> EXCLUDED_TABLES = Set.of("t_selection", "t_selection2", "t_selection_browse",
+			"t_alter_column", "t_sp036_copyreference");
 
 	private boolean onlyMissing = false;
+	private int tableCount = 0;
+	private int tableSynchronizedCount = 0;
+	private int tableErrorCount = 0;
+	private int columnCount = 0;
+	private int columnSynchronizedCount = 0;
+	private int columnErrorCount = 0;
+	private int skippedCount = 0;
 
 	@Override
 	protected void prepare()
 	{
 		super.prepare();
 		onlyMissing = getParameterAsBoolean(PARAMETER_ONLY_MISSING);
+	}
+
+	@Override
+	protected String doIt() throws Exception
+	{
+		setLockTimeout(true);
+		try {
+			Set<String> databaseTables = DatabaseColumn.getTableNames(getConnection());
+			Map<String, Map<String, DatabaseColumn>> databaseColumns = DatabaseColumn.getAllColumns(getConnection());
+			//	The structure of the dictionary goes first: the rest of the tables is read from it
+			int[] tableIds = new Query(getCtx(), I_AD_Table.Table_Name, "IsView = 'N'", get_TrxName())
+				.setOnlyActiveRecords(true)
+				.setOrderBy("CASE WHEN AD_Table_ID IN (" + I_AD_Table.Table_ID + ", " + I_AD_Column.Table_ID + ") THEN 0 ELSE 1 END, TableName")
+				.getIDs();
+			for (int tableId : tableIds) {
+				String tableName = "AD_Table_ID=" + tableId;
+				try {
+					MTable table = new MTable(getCtx(), tableId, get_TrxName());
+					tableName = table.getTableName();
+					if (EXCLUDED_TABLES.contains(tableName.toLowerCase())) {
+						addLog(tableName + ": technical table, it is not synchronized");
+						continue;
+					}
+					synchronizeTable(table, databaseTables, databaseColumns.get(tableName.toLowerCase()));
+				} catch (Exception e) {
+					//	An error in one table does not stop the next ones
+					tableErrorCount++;
+					reportFailure(tableName, e);
+				}
+				tableCount++;
+				if (tableCount % 100 == 0) {
+					log.info("Tables: " + tableCount + "/" + tableIds.length);
+				}
+			}
+		} finally {
+			setLockTimeout(false);
+		}
+
+		//	Translated here: a result with the text of error as a tag marks the whole process as failed, and the process is
+		//	complete (what failed is in the log)
+		return Msg.parseTranslation(getCtx(), "@AD_Table_ID@: " + tableSynchronizedCount + "/" + tableCount
+			+ " | @AD_Table_ID@ @Error@ " + tableErrorCount
+			+ " | @AD_Column_ID@: " + columnSynchronizedCount + "/" + columnCount
+			+ " | @AD_Column_ID@ @Error@ " + columnErrorCount
+			+ (onlyMissing ? " | " + skippedCount + " differences listed, not synchronized" : ""));
+	}
+
+	/**
+	 * Create the table if it does not exist and synchronize each column with differences
+	 * @param table
+	 * @param databaseTables names of the tables of the database
+	 * @param currentColumns columns of the table in the database, null when it does not exist
+	 */
+	private void synchronizeTable(MTable table, Set<String> databaseTables, Map<String, DatabaseColumn> currentColumns) throws SQLException {
+		String tableName = table.getTableName();
+		if (!databaseTables.contains(tableName.toLowerCase())) {
+			//	Creates it, or renames the previous one
+			String message = table.syncDatabase(getConnection());
+			commitTrx();
+			currentColumns = DatabaseColumn.getColumns(getConnection(), tableName);
+			if (currentColumns.isEmpty() || !DatabaseColumn.getTableNames(getConnection()).contains(tableName.toLowerCase())) {
+				tableErrorCount++;
+				reportFailure(tableName, message);
+				return;
+			}
+			tableSynchronizedCount++;
+			addLog(tableName + ": " + message);
+		}
+		if (currentColumns == null) {
+			currentColumns = Collections.emptyMap();
+		}
+
+		List<Integer> upToDateColumnIds = new ArrayList<>();
+		//	A copy: the synchronization of a column reads the columns of the table again
+		for (MColumn column : new ArrayList<>(table.getColumnsAsList(true))) {
+			if (!column.isActive() || column.isVirtualColumn()) {
+				continue;
+			}
+			columnCount++;
+			String columnName = tableName + "." + column.getColumnName();
+			try {
+				if (synchronizeColumn(table, column, columnName, currentColumns.get(column.getColumnName().toLowerCase()),
+						isRenamePending(column, currentColumns)) && column.isRequiresSync()) {
+					upToDateColumnIds.add(column.getAD_Column_ID());
+				}
+			} catch (Exception e) {
+				//	A failed column is reported in the log and the next one continues
+				columnErrorCount++;
+				reportFailure(columnName, e);
+			}
+		}
+		clearRequiresSync(upToDateColumnIds);
+	}
+
+	/**	The column was renamed in the dictionary and the database still has the previous one	*/
+	private boolean isRenamePending(MColumn column, Map<String, DatabaseColumn> currentColumns) {
+		String oldName = column.getNameOldValue();
+		return !Util.isEmpty(oldName, true)
+				&& !oldName.equalsIgnoreCase(column.getColumnName())
+				&& currentColumns.containsKey(oldName.toLowerCase());
+	}
+
+	/**
+	 * Synchronize a column if it has differences
+	 * @param table
+	 * @param column
+	 * @param columnName name for the log
+	 * @param current column of the database, null when it does not exist
+	 * @param isRenamePending the previous column still exists
+	 * @return true if the column was already equal to the database
+	 */
+	private boolean synchronizeColumn(MTable table, MColumn column, String columnName, DatabaseColumn current, boolean isRenamePending) throws SQLException {
+		if (column.isDefaultValueNotValid()) {
+			addLog(columnName + ": @DefaultValue@ " + column.getDefaultValue() + " is not valid for " + column.getSQLDataType() + ", it is not synchronized");
+		}
+		if (current != null) {
+			List<String> differences = column.getDatabaseDifferences(table, current);
+			if (differences.isEmpty() && !isRenamePending) {
+				return true;
+			}
+			if (onlyMissing) {
+				//	Existing column with a difference (type, default, mandatory): it is only listed
+				skippedCount++;
+				addLog(columnName + ": " + String.join(", ", differences) + " (difference not synchronized, only missing)");
+				return false;
+			}
+		}
+
+		//	An instance of its own, loaded in the transaction
+		String message;
+		try {
+			message = new MColumn(getCtx(), column.getAD_Column_ID(), get_TrxName()).syncDatabase(getConnection());
+			commitTrx();
+		} catch (Exception e) {
+			rollbackTrx();
+			message = getMessage(e);
+		}
+
+		//	What counts is the database, not the message: compare again
+		DatabaseColumn synchronizedColumn = DatabaseColumn.getColumns(getConnection(), table.getTableName())
+				.get(column.getColumnName().toLowerCase());
+		List<String> pending = synchronizedColumn == null
+				? List.of("@AD_Column_ID@ @NotFound@")
+				: column.getDatabaseDifferences(table, synchronizedColumn);
+		if (!pending.isEmpty() || (isRenamePending && current != null)) {
+			columnErrorCount++;
+			reportFailure(columnName, String.join(", ", pending) + "<br>" + message);
+			return false;
+		}
+		columnSynchronizedCount++;
+		addLog(columnName + ": " + message);
+		return false;
+	}
+
+	/**
+	 * Clear the pending mark of the columns that are already equal to the database
+	 */
+	private void clearRequiresSync(List<Integer> columnIds) {
+		if (onlyMissing || columnIds.isEmpty()) {
+			return;
+		}
+		DB.executeUpdateEx("UPDATE AD_Column SET RequiresSync = 'N', NameOldValue = NULL WHERE AD_Column_ID IN ("
+				+ columnIds.stream().map(String::valueOf).collect(Collectors.joining(",")) + ")", get_TrxName());
+		commitTrx();
+	}
+
+	/**
+	 * Limit the time waiting for the lock of a table. It is a value of the session, so it is restored at the end
+	 */
+	private void setLockTimeout(boolean isLimited) {
+		if (!DB.isPostgreSQL()) {
+			return;
+		}
+		try {
+			DB.executeUpdateEx(isLimited ? "SET lock_timeout = '" + LOCK_TIMEOUT + "'" : "RESET lock_timeout", get_TrxName());
+			commitTrx();
+		} catch (Exception e) {
+			log.warning(getMessage(e));
+			rollbackTrx();
+		}
+	}
+
+	private Connection getConnection() {
+		return Trx.get(get_TrxName(), true).getConnection();
+	}
+
+	/**	Every table and column is confirmed on its own: a failure does not undo the previous ones	*/
+	private void commitTrx() {
+		try {
+			Trx.get(get_TrxName(), true).commit(true);
+		} catch (SQLException e) {
+			throw new AdempiereException(e);
+		}
+	}
+
+	private void rollbackTrx() {
+		Trx.get(get_TrxName(), true).rollback();
+	}
+
+	private String getMessage(Exception e) {
+		return e.getLocalizedMessage() == null ? e.toString() : e.getLocalizedMessage();
+	}
+
+	private void reportFailure(String name, Exception e) {
+		reportFailure(name, getMessage(e));
 	}
 
 	/**
@@ -65,136 +292,6 @@ public class SynchronizeDictionaryDBDifferences extends SynchronizeDictionaryDBD
 		String text = name + ": " + message;
 		log.warning(text);
 		addLog("@Error@ " + text);
-		try {
-			Trx trx = Trx.get(get_TrxName(), false);
-			if (trx != null) {
-				trx.rollback();
-			}
-		} catch (Exception ignored) {
-			//	Nothing else to do
-		}
-	}
-
-	@Override
-	protected String doIt() throws Exception
-	{
-
-		AtomicInteger synchronizedTables = new AtomicInteger(0);
-		AtomicInteger totalDifferentColumnCount = new AtomicInteger(0);
-		AtomicInteger totalColumnErrorCount = new AtomicInteger(0);
-		AtomicInteger totalTableErrorCount = new AtomicInteger(0);
-		AtomicInteger totalSkippedCount = new AtomicInteger(0);
-		//Mark every existing Column with Differences as RequiresSync
-		String sql = "UPDATE AD_Column c SET RequiresSync = 'Y' " +
-			"WHERE EXISTS (SELECT 1 FROM DictionaryInconsistency di " +
-			"WHERE di.DB_ElementType = 'CO' AND di.DB_Element_ID = c.AD_Column_ID" +
-			(onlyMissing ? " AND di.DB_InconsistencyType = '" + INCONSISTENCY_NOT_EXISTS + "'" : "") + ")"
-		;
-		DB.executeUpdate(sql, get_TrxName());
-
-		//For missing Tables, Sync first column from each table
-		sql = "SELECT DB_Element_ID, DB_ElementName FROM DictionaryInconsistency " +
-			"WHERE DB_ElementType = 'TA'";
-		DB.runResultSet(get_TrxName(),sql, null, resultSet ->{
-			while (resultSet.next()){
-				//	An error in one table does not stop the next ones
-				String tableName = resultSet.getString(2);
-				try {
-					String whereClause = "AD_Table_ID = ?";
-					int columnId = new Query(getCtx(), MColumn.Table_Name, whereClause, get_TrxName())
-						.setParameters(resultSet.getInt(1))
-						.setOnlyActiveRecords(true)
-						.firstId();
-					ProcessInfo processInfo = ProcessBuilder.create(getCtx())
-						.process(org.compiere.process.ColumnSync.class)
-						.withTitle("Sync Database")
-						.withRecordId(MColumn.Table_ID , columnId)
-						.withoutTransactionClose()
-						.execute(get_TrxName());
-					if (processInfo.isError()) {
-						totalTableErrorCount.getAndIncrement();
-						reportFailure(tableName, processInfo.getSummary());
-					} else {
-						synchronizedTables.getAndIncrement();
-						addLog(tableName + ": " + processInfo.getSummary());
-					}
-				} catch (Exception e) {
-					totalTableErrorCount.getAndIncrement();
-					reportFailure(tableName, e.getLocalizedMessage());
-				}
-			}
-		}).onFailure( throwable -> addLog(throwable.getLocalizedMessage()));
-
-
-		//Sync every remaining column with differences (Existing and Non-Existing)
-		sql = "SELECT di.DB_Element_ID, t.TableName || '.' || di.DB_ElementName, di.DB_InconsistencyType " +
-			"FROM DictionaryInconsistency di " +
-			"INNER JOIN AD_Column c ON (c.AD_Column_ID = di.DB_Element_ID) " +
-			"INNER JOIN AD_Table t ON (t.AD_Table_ID = c.AD_Table_ID) " +
-			"WHERE di.DB_ElementType = 'CO'"
-		;
-		DB.runResultSet(get_TrxName(), sql, null, resultSet -> {
-
-			while (resultSet.next()){
-				String columnName = resultSet.getString(2);
-				String inconsistencyType = resultSet.getString(3);
-				if (onlyMissing && !INCONSISTENCY_NOT_EXISTS.equals(inconsistencyType)) {
-					//	Existing column with a difference (type, default, mandatory): it is only listed
-					totalSkippedCount.getAndIncrement();
-					addLog(columnName + " [" + inconsistencyType + "]: difference not synchronized (only missing)");
-					continue;
-				}
-				try{
-					ProcessInfo processInfo = ProcessBuilder.create(getCtx())
-							.process(org.compiere.process.ColumnSync.class)
-							.withTitle("Sync Database")
-							.withRecordId(MColumn.Table_ID , resultSet.getInt(1))
-							.withoutTransactionClose()
-							.execute(get_TrxName());
-					if (processInfo.isError()) {
-						totalColumnErrorCount.getAndIncrement();
-						reportFailure(columnName, processInfo.getSummary());
-					} else {
-						totalDifferentColumnCount.getAndIncrement();
-						addLog(columnName + ": " + processInfo.getSummary());
-					}
-				} catch (Exception e) {
-					//	A failed column is reported in the log and the next one continues
-					totalColumnErrorCount.getAndIncrement();
-					reportFailure(columnName, e.getLocalizedMessage());
-				}
-
-			}
-
-		}).onFailure(throwable -> addLog(throwable.getLocalizedMessage()));
-
-		//	Views can not be synchronized (the view definition is SQL): their differences are only listed,
-		//	so the view or its dictionary columns can be fixed before a window, browser or report fails
-		AtomicInteger totalViewDifferenceCount = new AtomicInteger(0);
-		sql = "SELECT di.DB_ElementType, di.DB_ElementName, t.TableName " +
-			"FROM DictionaryInconsistency di " +
-			"LEFT JOIN AD_Column c ON (di.DB_ElementType = '" + ELEMENT_VIEW_COLUMN + "' AND c.AD_Column_ID = di.DB_Element_ID) " +
-			"LEFT JOIN AD_Table t ON (t.AD_Table_ID = c.AD_Table_ID) " +
-			"WHERE di.DB_ElementType IN ('" + ELEMENT_VIEW + "', '" + ELEMENT_VIEW_COLUMN + "') " +
-			"ORDER BY COALESCE(t.TableName, di.DB_ElementName), di.DB_ElementType DESC, di.DB_ElementName"
-		;
-		DB.runResultSet(get_TrxName(), sql, null, resultSet -> {
-			while (resultSet.next()) {
-				String elementType = resultSet.getString(1);
-				String elementName = resultSet.getString(2);
-				totalViewDifferenceCount.getAndIncrement();
-				if (ELEMENT_VIEW.equals(elementType)) {
-					addLog("@Error@ @IsView@ " + elementName + ": the view does not exist in the database (not synchronized)");
-				} else {
-					addLog("@Error@ @IsView@ " + resultSet.getString(3) + "." + elementName + ": the column does not exist in the view (not synchronized)");
-				}
-			}
-		}).onFailure(throwable -> addLog(throwable.getLocalizedMessage()));
-
-		return "@AD_Table_ID@: " + synchronizedTables.get() + " | @AD_Table_ID@ @Error@ " + totalTableErrorCount.get()
-			+ " | @AD_Column_ID@: " + totalDifferentColumnCount.get() + " | @AD_Column_ID@ @Error@ " + totalColumnErrorCount.get()
-			+ (onlyMissing ? " | " + totalSkippedCount.get() + " differences listed, not synchronized" : "")
-			+ (totalViewDifferenceCount.get() > 0 ? " | @IsView@ @Error@ " + totalViewDifferenceCount.get() + " (listed, not synchronized)" : "")
-		;
+		rollbackTrx();
 	}
 }

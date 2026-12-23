@@ -24,6 +24,11 @@ def grpcVersion = '1.65.1'
 
 repositories {
     mavenLocal()
+    // Google's mirror of Maven Central, tried first to spread the load and avoid
+    // Maven Central's 429 Too Many Requests; anything missing falls back to Maven Central.
+    maven {
+        url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    }
     mavenCentral()
 }
 

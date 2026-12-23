@@ -647,6 +647,22 @@ public class MProject extends X_C_Project
 					setProgressType(projectType.getProgressType());
 			}
 		}
+		//	Default status from the status category of the project type
+		int projectTypeIdForStatus = get_ValueAsInt(COLUMNNAME_C_ProjectType_ID);
+		if (getC_ProjectStatus_ID() <= 0 && projectTypeIdForStatus > 0) {
+			MProjectType projectType = new MProjectType(getCtx(), projectTypeIdForStatus, get_TrxName());
+			if (projectType.getC_ProjectStatusCategory_ID() > 0) {
+				int projectStatusId = new Query(getCtx(), I_C_ProjectStatus.Table_Name,
+						I_C_ProjectStatus.COLUMNNAME_C_ProjectStatusCategory_ID + " = ?", get_TrxName())
+					.setParameters(projectType.getC_ProjectStatusCategory_ID())
+					.setOnlyActiveRecords(true)
+					.setOrderBy(I_C_ProjectStatus.COLUMNNAME_IsDefault + " DESC, "
+						+ I_C_ProjectStatus.COLUMNNAME_SeqNo + ", " + I_C_ProjectStatus.COLUMNNAME_Name)
+					.firstId();
+				if (projectStatusId > 0)
+					setC_ProjectStatus_ID(projectStatusId);
+			}
+		}
 		if (Util.isEmpty(getProgressType(), true))
 			setProgressType(PROGRESSTYPE_DeliveredAmount);
 		//	Only the manual progress is entered by the user, any other type is calculated

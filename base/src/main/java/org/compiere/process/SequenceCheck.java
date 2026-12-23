@@ -17,7 +17,9 @@
 package org.compiere.process;
 
 import org.adempiere.core.domains.models.I_AD_Sequence;
+import org.adempiere.exceptions.AdempiereException;
 import org.compiere.Adempiere;
+import org.compiere.db.AdempiereDatabase;
 import org.compiere.db.CConnection;
 import org.compiere.model.MClient;
 import org.compiere.model.MSequence;
@@ -68,6 +70,8 @@ public class SequenceCheck extends SvrProcess
 		checkTableID (Env.getCtx(), this, true);
 		this.commitEx();
 		checkTableSequences (Env.getCtx(), this);
+		// Make the new sequences visible to the parallel transactions of checkTableID
+		this.commitEx();
 		checkTableID (Env.getCtx(), this, false);
 		checkClientSequences (Env.getCtx(), this);
 		return "Sequence Check";
@@ -210,6 +214,10 @@ public class SequenceCheck extends SvrProcess
 		if (onlyADSequence) {
 			whereClause += " AND AD_Sequence_ID = 16"; // HARDCODED: AD_Sequence  #284
 		}
+		// Views have no sequence of their own, and MAX(ID) over them can be very slow
+		whereClause += " AND NOT EXISTS (SELECT 1 FROM AD_Table t"
+			+ " WHERE UPPER(t.TableName)=UPPER(AD_Sequence.Name) AND t.IsView='Y')";
+		boolean isNativeSequence = MSysConfig.getBooleanValue("SYSTEM_NATIVE_SEQUENCE", false);
 		String trxName = (sp != null) ? sp.get_TrxName() : null;
 		List<Integer> sequenceIds = new Query(ctx, I_AD_Sequence.Table_Name, whereClause, trxName)
 				.setOrderBy(I_AD_Sequence.COLUMNNAME_Name)
@@ -240,9 +248,6 @@ public class SequenceCheck extends SvrProcess
 					}
 					int old = seq.getCurrentNext();
 					int oldSys = seq.getCurrentNextSys();
-					// Created may be null for some sequences; guard against NPE so the
-					// sequence is still validated below.
-					boolean isNewSequence = seq.getCreated() != null && seq.getCreated().equals(seq.getUpdated());
 					if (seq.validateTableIDValue()) {
 						if (seq.getCurrentNext() != old) {
 							logMessages.add(seq.getName() + " ID  "
@@ -253,20 +258,13 @@ public class SequenceCheck extends SvrProcess
 									+ oldSys + " -> " + seq.getCurrentNextSys());
 						}
 						seq.saveEx();
-						if(isNewSequence) {
-							if(createMissingNativeSequence(seq, transactionName)) {
-								logMessages.add("Native Sequence Created => " + seq.getName());
-							}
-						}
 						counterValue.incrementAndGet();
-					} else if(isNewSequence) {
-						String originalDescription = seq.getDescription();
-						seq.setDescription(originalDescription + "-");
-						seq.saveEx();
-						seq.setDescription(originalDescription);
-						seq.saveEx();
-						if(createMissingNativeSequence(seq, transactionName)) {
-							logMessages.add("Native Sequence Created => " + seq.getName());
+					}
+					// The native sequence can be behind even when AD_Sequence did not change
+					if (isNativeSequence) {
+						String nativeMessage = syncNativeSequence(seq);
+						if (nativeMessage != null) {
+							logMessages.add(nativeMessage);
 						}
 					}
 				} catch (Exception e) {
@@ -320,29 +318,45 @@ public class SequenceCheck extends SvrProcess
 	}
 
 	/**
-	 * Create Native sequence if not exists
+	 * Create the native sequence of a table if it is missing, or move it forward if it is behind
+	 * AD_Sequence.CurrentNext (already validated against the maximum ID of the table).
+	 * It runs out of the transaction: setval is not transactional and an error here must not
+	 * discard the AD_Sequence changes.
+	 * @param sequence validated table-ID sequence
+	 * @return message for the process log, or null if nothing changed
 	 */
-	private static boolean createMissingNativeSequence(MSequence sequence, String transactionName) {
-		if(!sequence.isTableID()) {
-			return false;
-		}
+	private static String syncNativeSequence(MSequence sequence) {
 		String name = sequence.getName();
-		// A table-ID sequence name must be a valid SQL identifier (a real table name), because
-		// the native sequence is created as <name>_SEQ. Names with spaces or special chars
-		// (typically a document sequence mis-flagged as IsTableID='Y') break "CREATE SEQUENCE"
-		// and would never be consumed, so skip them and surface the misconfiguration.
+		// The native sequence is created as <name>_SEQ, so the name must be a valid SQL identifier
 		if(name == null || !name.matches("[A-Za-z_][A-Za-z0-9_]*")) {
 			s_log.warning(
 				"Native sequence skipped, invalid name for IsTableID='Y': '"
 				+ name + "' (AD_Sequence_ID=" + sequence.getAD_Sequence_ID() + ")"
 			);
-			return false;
+			return null;
 		}
-		boolean SYSTEM_NATIVE_SEQUENCE = MSysConfig.getBooleanValue("SYSTEM_NATIVE_SEQUENCE",false);
-		if(SYSTEM_NATIVE_SEQUENCE) {
-			CConnection.get().getDatabase().createSequence(name+"_SEQ", 1, 0 , 99999999,  sequence.getNextID(), transactionName);
+		String nativeName = name + "_SEQ";
+		int next = sequence.getCurrentNext();
+		try {
+			// Only real tables consume a native sequence
+			if (DB.getSQLValueEx(null, "SELECT COUNT(*) FROM AD_Table WHERE TableName=? AND IsView='N'", name) <= 0) {
+				return null;
+			}
+			AdempiereDatabase database = CConnection.get().getDatabase();
+			if (!database.isSequenceExists(nativeName, null)) {
+				if (!database.createSequence(nativeName, 1, 0, 99999999, next, null)) {
+					throw new AdempiereException("Can not create Native Sequence " + nativeName);
+				}
+				return "Native Sequence Created => " + name + " (" + next + ")";
+			}
+			if (database.advanceSequence(nativeName, next, null)) {
+				return "Native Sequence Updated => " + name + " -> " + next;
+			}
+			return null;
+		} catch (Exception e) {
+			s_log.log(Level.SEVERE, nativeName, e);
+			return "ERROR: Native Sequence " + name + " - " + e.getLocalizedMessage();
 		}
-		return true;
 	}
 	
 	/**
