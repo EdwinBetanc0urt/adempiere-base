@@ -485,14 +485,15 @@ public class MMatchPO extends X_M_MatchPO implements IDocumentLine
 		if (invoiceCurrency_ID != orderCurrency_ID)
 		{
 			priceActual = MConversionRate.convert(getCtx(), priceActual, invoiceCurrency_ID, orderCurrency_ID,
-										invoice.getDateInvoiced(), invoice.getC_ConversionType_ID(),
-										getAD_Client_ID(), getAD_Org_ID());
-			//	Without a rate the price cannot be compared with the order
-			if (priceActual == null)
-			{
-				throw new NoCurrencyConversionException(invoiceCurrency_ID, orderCurrency_ID,
 						invoice.getDateInvoiced(), invoice.getC_ConversionType_ID(),
 						getAD_Client_ID(), getAD_Org_ID());
+			//	Without a rate the price cannot be compared with the order
+			if (priceActual == null) {
+				throw new NoCurrencyConversionException(
+					invoiceCurrency_ID, orderCurrency_ID,
+					invoice.getDateInvoiced(), invoice.getC_ConversionType_ID(),
+					getAD_Client_ID(), getAD_Org_ID()
+				);
 			}
 		}
 		return priceActual;
