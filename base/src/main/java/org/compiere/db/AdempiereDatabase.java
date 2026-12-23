@@ -217,6 +217,28 @@ public interface AdempiereDatabase
 	 * @param Sequence Name
 	 */
 	public boolean createSequence(String name , int increment , int minvalue , int maxvalue ,int  start, String trxName);
+
+	/**
+	 * Make sure an existing native sequence returns at least the given value on its next call.
+	 * The sequence is only moved forward, never backwards.
+	 * @param name sequence name
+	 * @param next minimum next value
+	 * @param trxName transaction name
+	 * @return true if the sequence was behind and has been moved
+	 */
+	public default boolean advanceSequence(String name, int next, String trxName) {
+		return false;
+	}
+
+	/**
+	 * Verify if a native sequence exists
+	 * @param name sequence name
+	 * @param trxName transaction name
+	 * @return true if exists, or if the database does not support this verification
+	 */
+	public default boolean isSequenceExists(String name, String trxName) {
+		return true;
+	}
 	
 	
 	/** Create User commands					*/

@@ -21,6 +21,7 @@ import org.adempiere.core.domains.models.I_AD_Table;
 import org.adempiere.core.domains.models.X_AD_Column;
 import org.adempiere.exceptions.AdempiereException;
 import org.adempiere.exceptions.DBException;
+import org.compiere.db.DatabaseColumn;
 import org.compiere.util.CCache;
 import org.compiere.util.CLogger;
 import org.compiere.util.DB;
@@ -30,15 +31,17 @@ import org.compiere.util.Msg;
 import org.compiere.util.Trx;
 import org.compiere.util.Util;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
+import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Level;
 
@@ -85,6 +88,10 @@ public class MColumn extends X_AD_Column
 	 * other than 'Y' to disable the autosync.
 	 */
 	public static final String SYSCONFIG_DATABASE_AUTO_SYNC="DATABASE_AUTO_SYNC";
+	/**	Default value for the current time, in Oracle notation (it is converted for every database)	*/
+	private static final String SQL_CURRENT_TIME = "SYSDATE";
+	/**	Default values of the dictionary that mean the current time	*/
+	private static final List<String> CURRENT_TIME_VALUES = List.of("SYSDATE", "NOW()", "CURRENT_TIMESTAMP", "CURRENT_DATE", "GETDATE()");
 
 	public static final String MSG_CannotSyncVirtualColumn = "@MColumn_CannotSyncVirtualColumn@";
 	public static final String MSG_CannotSyncView = "@MColumn_CannotSyncView@";
@@ -559,12 +566,18 @@ public class MColumn extends X_AD_Column
 		
 		//  #213 - enable autosync
 		//  If the table is new or the column can be null, it can be added with a single statement
-		if (!isMandatory() || isNewTable) {
+		//  A default with blanks or a function can not be in the same statement: the conversion to PostgreSQL would quote it
+		String columnDefault = getDefaultValueSQL();
+		boolean isInlineDefault = !columnDefault.contains(" ") && !columnDefault.equals(SQL_CURRENT_TIME);
+		if ((!isMandatory() && isInlineDefault) || isNewTable) {
 			sql = new StringBuffer ("ALTER TABLE ")
 				.append(table.getTableName())
 				.append(" ADD ").append(getSQLDDL());
+			if (!Util.isEmpty(getConstraint(table.getTableName()), true)) {
+				sql.append(DB.SQLSTATEMENT_SEPARATOR);
+			}
 		}
-		else { // isMandatory() && !isNewTable
+		else { // (isMandatory() || !isInlineDefault) && !isNewTable
 			//  If the table is not new (it has existing records) and the column is mandatory
 			//  then the new column values should be set to the defaults in the existing 
 			//  records.  This takes three statements:
@@ -604,11 +617,13 @@ public class MColumn extends X_AD_Column
 			}
 
 			//  Set the column to Not Null - makes it mandatory
-			sql.append("ALTER TABLE ")
-			.append(table.getTableName())
-			.append(alterColumn).append(getColumnName())
-			.append(setColumnData).append(" NOT NULL")
-			.append(DB.SQLSTATEMENT_SEPARATOR);
+			if (isMandatory()) {
+				sql.append("ALTER TABLE ")
+				.append(table.getTableName())
+				.append(alterColumn).append(getColumnName())
+				.append(setColumnData).append(" NOT NULL")
+				.append(DB.SQLSTATEMENT_SEPARATOR);
+			}
 
 		}
 
@@ -658,35 +673,126 @@ public class MColumn extends X_AD_Column
 	 * @return a string suitable for use as a default value in an SQL statement
 	 */
 	private String getDefaultValueSQL() {
-		//	Default
+		String defaultValue = getDatabaseDefaultValue();
+		return defaultValue == null ? "NULL" : defaultValue;
+	}
+
+	/**
+	 * Get the default value of the dictionary as a SQL expression valid for the data type of the column
+	 * @return SQL expression ("NULL" when the dictionary asks for no value) or null when the dictionary does not define a
+	 * value for the database: it is empty, it depends on the context (@AD_Org_ID@, @SQL=...) or it is not valid for the data type
+	 */
+	private String getDatabaseDefaultValue() {
 		String defaultValue = getDefaultValue();
-		if (defaultValue != null && defaultValue.length() > 0)
-		{
-			
-			if (defaultValue.indexOf('@') != -1		//	no variables
-				|| defaultValue.startsWith("#")		//	no context - eg. #AD_Client_ID
-				|| ((DisplayType.isID(getAD_Reference_ID()) && defaultValue.equals("-1") ) ) )  // not for ID's with default -1
-			{
-				defaultValue = "NULL";
-			}
-			else if (DisplayType.isText(getAD_Reference_ID()) 
-					|| getAD_Reference_ID() == DisplayType.List
-					|| getAD_Reference_ID() == DisplayType.YesNo
-					// Two special columns: Defined as Table but DB Type is String 
-					|| getColumnName().equals("EntityType") || getColumnName().equals("AD_Language")
-					|| (getAD_Reference_ID() == DisplayType.Button &&
-							!(getColumnName().endsWith("_ID"))))
-			{
-				if (!defaultValue.startsWith("'") && !defaultValue.endsWith("'"))
-					defaultValue = DB.TO_STRING(defaultValue);
+		if (Util.isEmpty(defaultValue, true)
+				|| defaultValue.indexOf('@') != -1		//	no variables
+				|| defaultValue.startsWith("#")) {		//	no context - eg. #AD_Client_ID
+			return null;
+		}
+		String value = defaultValue.trim();
+		if (value.equalsIgnoreCase("NULL")
+				|| (DisplayType.isID(getAD_Reference_ID()) && value.equals("-1"))) {	// not for ID's with default -1
+			return "NULL";
+		}
+		boolean isQuoted = value.length() >= 2 && value.startsWith("'") && value.endsWith("'");
+		if (isQuoted) {
+			value = value.substring(1, value.length() - 1).replace("''", "'");
+		}
+		//	The data type decides the format of the value, not the reference: a Table reference can be a text
+		String dataType = getSQLDataType().toUpperCase();
+		if (dataType.startsWith("NUMBER")) {
+			try {
+				return new BigDecimal(value.trim()).toPlainString();
+			} catch (NumberFormatException e) {
+				return null;
 			}
 		}
-		else
-		{
-			// default not defined
-			defaultValue = "NULL";
+		if (dataType.startsWith("DATE")) {
+			if (!isQuoted && CURRENT_TIME_VALUES.contains(value.toUpperCase())) {
+				return SQL_CURRENT_TIME;
+			}
+			return value.matches("\\d{4}-\\d{2}-\\d{2}.*") ? DB.TO_STRING(value) : null;
 		}
-		return defaultValue;
+		if (dataType.startsWith("TEXT[")) {
+			return value.startsWith("{") && value.endsWith("}") ? DB.TO_STRING(value) : null;
+		}
+		if (dataType.startsWith("BLOB")) {
+			return null;
+		}
+		//	Text
+		if (value.isEmpty()) {
+			return "NULL";
+		}
+		int length = dataType.contains("(") ? Integer.parseInt(dataType.replaceAll("\\D+\\d*\\((\\d+)\\)", "$1")) : 0;
+		if (length > 0 && value.length() > length) {
+			return null;
+		}
+		return DB.TO_STRING(value);
+	}
+
+	/**
+	 * The dictionary has a fixed default value that can not be stored in the database (e.g. a text for a number)
+	 */
+	public boolean isDefaultValueNotValid() {
+		String defaultValue = getDefaultValue();
+		return !Util.isEmpty(defaultValue, true)
+				&& defaultValue.indexOf('@') == -1
+				&& !defaultValue.startsWith("#")
+				&& getDatabaseDefaultValue() == null;
+	}
+
+	/**	Primary key of the table by itself, or by the name convention	*/
+	private boolean isTableKey(MTable table) {
+		return isKey() || getColumnName().equals(table.getTableName() + "_ID");
+	}
+
+	/**
+	 * Get the type the column of the database must be changed to
+	 * @return type in Oracle notation or null when there is nothing to change
+	 */
+	private String getRequiredType(DatabaseColumn current) {
+		//	They refer to a text key, longer than the length that most of the columns have in the dictionary: they only grow
+		if ((getColumnName().equals("EntityType") || getColumnName().equals("AD_Language"))
+				&& current.isCharacter() && current.getSize() >= getFieldLength()) {
+			return null;
+		}
+		return current.getRequiredType(getSQLDataType());
+	}
+
+	/**
+	 * The default value of the database must be changed.
+	 * Only a value defined by the dictionary is compared: a default that only exists in the database (now() in Created)
+	 * is used by the SQL inserts and is kept.
+	 */
+	private boolean isDefaultChanged(MTable table, DatabaseColumn current) {
+		String defaultValue = getDatabaseDefaultValue();
+		return defaultValue != null && !isTableKey(table) && !current.isSameDefault(defaultValue);
+	}
+
+	/**	The mandatory option of the database must be changed (a column of the primary key is always not null)	*/
+	private boolean isMandatoryChanged(DatabaseColumn current) {
+		return isMandatory() != current.isNotNull() && !current.isPrimaryKey();
+	}
+
+	/**
+	 * Compare the dictionary with the column of the database: data type, size, mandatory and default value
+	 * @param table
+	 * @param current column of the database
+	 * @return a description for every difference, empty when they are equal
+	 */
+	public List<String> getDatabaseDifferences(MTable table, DatabaseColumn current) {
+		List<String> differences = new ArrayList<>();
+		String requiredType = getRequiredType(current);
+		if (requiredType != null) {
+			differences.add(MSG_DataTypeChanged + " " + current.getTypeDescription() + " -> " + requiredType);
+		}
+		if (isMandatoryChanged(current)) {
+			differences.add(MSG_ManadatoryValueChanged + " " + current.isNotNull() + " -> " + isMandatory());
+		}
+		if (isDefaultChanged(table, current)) {
+			differences.add(MSG_DefaultValueChanged + " " + current.getDefaultValue() + " -> " + getDatabaseDefaultValue());
+		}
+		return differences;
 	}
 
 	/**
@@ -709,9 +815,19 @@ public class MColumn extends X_AD_Column
 	 */
 	public String getSQLModify (MTable table, String oldColumnName, boolean setNullOption)
 	{
-		if (getColumnName().equals("A_Depreciation_Calc_Type")){
-			System.out.println("TEST");
-		}
+		return getSQLModify(table, oldColumnName, setNullOption, null);
+	}
+
+	/**
+	 *  Get SQL Modify command with only the differences with the database
+	 *  @param table table
+	 *  @param oldColumnName the oldColumnName or null if there is no change.
+	 *  @param setNullOption generate null / not null statement
+	 *  @param current column of the database. Null if it is unknown: the data type is not changed and the default is always set
+	 *  @return sql separated by ;
+	 */
+	private String getSQLModify (MTable table, String oldColumnName, boolean setNullOption, DatabaseColumn current)
+	{
 		StringBuffer sql = new StringBuffer();
 		if (oldColumnName != null) {
 			// Rename the column in the database
@@ -722,11 +838,20 @@ public class MColumn extends X_AD_Column
 					.append(DB.SQLSTATEMENT_SEPARATOR);
 		}
 
-		//  TODO handle changes to the constraints and defaults on key columns.  
-		//  Modifying the defaults on key columns requires the drop of the constraint.  
-		//  For now, just rename ID columns and return, ignoring other changes.
-		if (this.isKey() || (getColumnName().endsWith("_ID") 
-				&& getColumnName().replace("_ID", "").equals(table.get_TableName()))) {
+		//  The data type goes first: the default value has to be valid for the new type
+		String requiredType = current == null ? null : getRequiredType(current);
+		if (requiredType != null) {
+			sql.append(getSQLModifyType(table, current, requiredType)).append(DB.SQLSTATEMENT_SEPARATOR);
+		}
+
+		//  The default value of a key column is not managed
+		if (isTableKey(table)) {
+			if (current != null && setNullOption) {
+				sql.append("ALTER TABLE ").append(table.getTableName())
+						.append(DB.isOracle() ? " MODIFY " : " ALTER COLUMN ").append(getColumnName())
+						.append(DB.isOracle() ? "" : isMandatory() ? " SET" : " DROP")
+						.append(DB.isOracle() && !isMandatory() ? " NULL" : " NOT NULL");
+			}
 			if (sql.length() == 0)
 				return null;
 			return sql.toString();
@@ -773,19 +898,22 @@ public class MColumn extends X_AD_Column
 					.append(" ALTER COLUMN ").append(getColumnName());
 			//	Default
 			String defaultValue = getDefaultValueSQL();
-			sql.append(sqlBase).append(" SET DEFAULT ").append(defaultValue);
+			if (current == null || isDefaultChanged(table, current)
+					|| (requiredType != null && !defaultValue.equals("NULL"))) {
+				sql.append(sqlBase).append(" SET DEFAULT ").append(defaultValue).append(DB.SQLSTATEMENT_SEPARATOR);
+			}
 
 			//	Constraint
 			//  TODO - rename inline constraints?
 
 			//	Null Values - set to the default everywhere the value is currently null
-			if (isMandatory() && defaultValue != null && defaultValue.length() > 0 && !defaultValue.equals("NULL")) {
+			if (isMandatory() && (current == null || !current.isNotNull()) && !defaultValue.equals("NULL")) {
 				StringBuffer sqlSet = new StringBuffer("UPDATE ")
 						.append(table.getTableName())
 						.append(" SET ").append(getColumnName())
 						.append("=").append(defaultValue)
 						.append(" WHERE ").append(getColumnName()).append(" IS NULL");
-				sql.append(DB.SQLSTATEMENT_SEPARATOR).append(sqlSet);
+				sql.append(sqlSet).append(DB.SQLSTATEMENT_SEPARATOR);
 			}
 
 			//	Null
@@ -799,148 +927,110 @@ public class MColumn extends X_AD_Column
 					sqlNull.append(" SET NOT NULL");
 				else
 					sqlNull.append(" DROP NOT NULL");
-				sql.append(DB.SQLSTATEMENT_SEPARATOR).append(sqlNull);
+				sql.append(sqlNull);
 			}
 		}
 		//
 		return sql.toString();
 	}	//	getSQLModify
 
+	/**	Views that use the column, directly or by means of another view: the ones used by others are the last	*/
+	private static final String DEPENDENT_VIEWS_SQL = String.join("\n",
+			"WITH RECURSIVE dependency AS (",
+			"SELECT DISTINCT r.ev_class AS relatedId, d.refobjid AS sourceId, d.refobjsubid AS sourceColumn",
+			"FROM pg_depend d INNER JOIN pg_rewrite r ON (r.oid = d.objid)",
+			"WHERE d.classid = 'pg_rewrite'::regclass AND d.refclassid = 'pg_class'::regclass AND d.refobjid <> r.ev_class",
+			"), related AS (",
+			"SELECT d.relatedId, 1 AS level FROM dependency d",
+			"INNER JOIN pg_attribute a ON (a.attrelid = d.sourceId AND a.attnum = d.sourceColumn)",
+			"WHERE d.sourceId = '@TableName@'::regclass AND a.attname = '@ColumnName@'",
+			"UNION",
+			"SELECT d.relatedId, r.level + 1 FROM related r INNER JOIN dependency d ON (d.sourceId = r.relatedId)",
+			")",
+			"SELECT c.oid AS viewId, c.oid::regclass::text AS viewName,",
+			"CASE c.relkind WHEN 'm' THEN 'MATERIALIZED VIEW' ELSE 'VIEW' END AS viewType",
+			"FROM related r INNER JOIN pg_class c ON (c.oid = r.relatedId)",
+			"GROUP BY c.oid, c.relkind ORDER BY MAX(r.level) DESC, c.oid");
+
+	/**	Statements that create a dropped view as it was: definition, indexes, rules, triggers, comments, privileges and owner	*/
+	private static final String RESTORE_VIEW_SQL = String.join("\n",
+			"SELECT statement FROM (",
+			"SELECT 1 AS position, 'CREATE ' || dependent.viewType || ' ' || dependent.viewName",
+			"|| COALESCE(' WITH (' || array_to_string(c.reloptions, ', ') || ')', '') || ' AS ' || rtrim(pg_get_viewdef(c.oid), ';')",
+			"|| CASE WHEN c.relkind = 'm' AND NOT c.relispopulated THEN ' WITH NO DATA' ELSE '' END AS statement",
+			"FROM pg_class c WHERE c.oid = dependent.viewId",
+			"UNION ALL SELECT 2, pg_get_indexdef(i.indexrelid) FROM pg_index i WHERE i.indrelid = dependent.viewId",
+			"UNION ALL SELECT 3, pg_get_ruledef(r.oid) FROM pg_rewrite r WHERE r.ev_class = dependent.viewId AND r.rulename <> '_RETURN'",
+			"UNION ALL SELECT 4, pg_get_triggerdef(t.oid) FROM pg_trigger t WHERE t.tgrelid = dependent.viewId AND NOT t.tgisinternal",
+			"UNION ALL SELECT 5, 'COMMENT ON ' || CASE WHEN a.attname IS NULL THEN dependent.viewType || ' ' || dependent.viewName",
+			"ELSE 'COLUMN ' || dependent.viewName || '.' || quote_ident(a.attname) END || ' IS ' || quote_literal(m.description)",
+			"FROM pg_description m LEFT JOIN pg_attribute a ON (a.attrelid = m.objoid AND a.attnum = m.objsubid AND m.objsubid > 0)",
+			"WHERE m.classoid = 'pg_class'::regclass AND m.objoid = dependent.viewId",
+			"UNION ALL SELECT 6, 'GRANT ' || p.privilege_type || p.columnName || ' ON ' || dependent.viewName || ' TO '",
+			"|| CASE WHEN p.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(p.grantee)) END",
+			"|| CASE WHEN p.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END",
+			"FROM (SELECT '' AS columnName, x.* FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) x WHERE c.oid = dependent.viewId",
+			"UNION ALL SELECT ' (' || quote_ident(a.attname) || ')', x.* FROM pg_attribute a CROSS JOIN LATERAL aclexplode(a.attacl) x",
+			"WHERE a.attrelid = dependent.viewId) p",
+			"UNION ALL SELECT 7, 'ALTER ' || dependent.viewType || ' ' || dependent.viewName || ' OWNER TO ' || quote_ident(pg_get_userbyid(c.relowner))",
+			"FROM pg_class c WHERE c.oid = dependent.viewId AND pg_get_userbyid(c.relowner) <> current_user",
+			") statements ORDER BY position");
+
 	/**
-	 * Get the SQL that changes the data type of the column in the database to the one of the dictionary.
-	 * <ul>
-	 * <li>Text that is only longer in the dictionary: <code>ALTER COLUMN ... TYPE VARCHAR(n)</code>.
-	 * A text column already wider in the database needs no change (a decrease could cut values).
-	 * A <code>CHAR(n)</code> column of the same length is left as it is: it accepts the same values, and the change
-	 * would drop the trailing spaces that some list values have (e.g. AD_Role.UserLevel 'S&nbsp;&nbsp;').
-	 * When it is longer in the dictionary it becomes VARCHAR keeping each value as it was read (padded to n).</li>
-	 * <li>Other data types (PostgreSQL): the default is dropped, the type is changed converting each value
-	 * (<code>USING column::type</code>) and the default is set again. The change is atomic: if a value can not be
-	 * converted (or does not fit), nothing is changed and the error is returned by the database.</li>
-	 * <li>Key columns, binary data and arrays are not changed here: they must be done manually.</li>
-	 * </ul>
-	 * @param table table
-	 * @param currentDataType data type of the column in the database (java.sql.Types)
-	 * @param currentColumnSize length of the column in the database
-	 * @return statements separated by {@link DB#SQLSTATEMENT_SEPARATOR}, or null when there is nothing to change or it can not be changed here
+	 * Get the statement that changes the data type (and size) of the column. In PostgreSQL the type of a column used by a
+	 * view can not be changed: the dependent views are dropped and created again in the same statement, so all is applied
+	 * or nothing changes. A value that does not fit in the new type is an error, it is never cut nor rounded.
+	 * @param table
+	 * @param current column of the database
+	 * @param requiredType new type, in Oracle notation
+	 * @return only one statement
 	 */
-	private String getSQLModifyDataType(MTable table, int currentDataType, int currentColumnSize) {
-		if (!isDataTypeChangeAllowed(table, currentDataType)) {
-			return null;
-		}
-		String dataType = getSQLDataType();
+	private String getSQLModifyType(MTable table, DatabaseColumn current, String requiredType)
+	{
+		String tableName = table.getTableName();
 		String columnName = getColumnName();
-		String alterColumn = "ALTER TABLE " + table.getTableName() + " ALTER COLUMN " + columnName;
-		boolean isTextLength = isTextLengthChange(currentDataType);
-		if (isTextLength) {
-			int columnDataLength = DisplayType.getDBDataLength(this);
-			if (columnDataLength <= currentColumnSize) {
-				return null;
-			}
-		}
 		if (DB.isOracle()) {
-			return "ALTER TABLE " + table.getTableName() + " MODIFY " + columnName + " " + dataType;
+			return "ALTER TABLE " + tableName + " MODIFY " + columnName + " " + requiredType;
 		}
-		//	Only a longer text: the values and the default are valid as they are
-		if (isTextLength) {
-			if (isCharDataType(currentDataType)) {
-				//	CHAR to VARCHAR drops the trailing spaces: they are kept, as the value was read from the CHAR column
-				return alterColumn + " TYPE " + dataType + " USING " + getCharValueSQL(columnName, currentColumnSize);
-			}
-			return alterColumn + " TYPE " + dataType;
+		//	The statements inside the block end with a new line: "; " is the separator of the statements of the synchronization
+		String end = ";\n";
+		String alterColumn = "ALTER TABLE " + tableName + " ALTER COLUMN " + columnName;
+		boolean isNumber = requiredType.startsWith("NUMBER");
+		String source = current.isCharacter() ? "NULLIF(TRIM(" + columnName + "), '')" : columnName;
+		StringBuilder sql = new StringBuilder("DO $sync$\nDECLARE dependent RECORD").append(end)
+			.append("restoreStatements TEXT[] := ARRAY[]::TEXT[]").append(end)
+			.append("restoreStatement TEXT").append(end)
+			.append("BEGIN\n");
+		if (isNumber && requiredType.contains("(") && !current.isInteger()) {
+			String number = source + "::NUMBER";
+			sql.append("IF EXISTS (SELECT 1 FROM ").append(tableName).append(" WHERE ").append(number).append(" <> TRUNC(").append(number).append(")) THEN\n")
+				.append("RAISE EXCEPTION 'The column has values with decimals'").append(end)
+				.append("END IF").append(end);
 		}
-		//	To a text type the value is converted to text first, so a value that does not fit fails instead of being cut
-		String upperDataType = dataType.trim().toUpperCase();
-		boolean isTargetText = upperDataType.startsWith("VARCHAR2(")
-				|| upperDataType.startsWith("NVARCHAR2(")
-				|| upperDataType.startsWith("CHAR(")
-				|| upperDataType.startsWith("NCHAR(")
-				|| upperDataType.equals("CLOB");
-		String castType = isTargetText ? "TEXT" : dataType;
-		String usingValue = columnName + "::" + castType;
-		if (isTargetText && isCharDataType(currentDataType)) {
-			usingValue = getCharValueSQL(columnName, currentColumnSize);
+		sql.append("FOR dependent IN (").append(DEPENDENT_VIEWS_SQL.replace("@TableName@", tableName.toLowerCase()).replace("@ColumnName@", columnName.toLowerCase())).append(") LOOP\n")
+			//	The last dropped is the first created
+			.append("restoreStatements := ARRAY(").append(RESTORE_VIEW_SQL).append(") || restoreStatements").append(end)
+			.append("EXECUTE 'DROP ' || dependent.viewType || ' ' || dependent.viewName").append(end)
+			.append("END LOOP").append(end);
+		//	The default value may not be convertible to the new type
+		if (current.getDefaultValue() != null) {
+			sql.append(alterColumn).append(" DROP DEFAULT").append(end);
 		}
-		//	The current default may not be convertible to the new type: it is dropped and set again after the change.
-		//	The new default, and the null values set to it, are applied after the change because they may be valid only for the new type.
-		//	They are the same statements that getSQLModify generates, so those are not applied before the change
-		String defaultValue = getDefaultValueSQL();
-		StringBuilder sql = new StringBuilder(alterColumn).append(" DROP DEFAULT")
-				.append(DB.SQLSTATEMENT_SEPARATOR).append(alterColumn).append(" TYPE ").append(dataType)
-				.append(" USING ").append(usingValue)
-				.append(DB.SQLSTATEMENT_SEPARATOR).append(alterColumn).append(" SET DEFAULT ").append(defaultValue);
-		if (isMandatory() && defaultValue != null && defaultValue.length() > 0 && !defaultValue.equals("NULL")) {
-			sql.append(DB.SQLSTATEMENT_SEPARATOR).append("UPDATE ").append(table.getTableName())
-					.append(" SET ").append(columnName).append("=").append(defaultValue)
-					.append(" WHERE ").append(columnName).append(" IS NULL");
+		sql.append(alterColumn).append(" TYPE ").append(requiredType);
+		if (current.isCharacter() && (isNumber || requiredType.startsWith("DATE"))) {
+			sql.append(" USING ").append(source).append("::").append(requiredType);
 		}
+		sql.append(end);
+		//	Keep the default value of the database when the dictionary does not define it
+		if (current.hasDefaultValue() && (getDatabaseDefaultValue() == null || isTableKey(table))) {
+			sql.append(alterColumn).append(" SET DEFAULT ").append(current.getDefaultExpression()).append(end);
+		}
+		sql.append("FOREACH restoreStatement IN ARRAY restoreStatements LOOP\n")
+			.append("EXECUTE restoreStatement").append(end)
+			.append("END LOOP").append(end)
+			.append("END $sync$");
 		return sql.toString();
-	}	//	getSQLModifyDataType
-
-	/**
-	 * Verify if the data type of the column can be changed by the synchronization
-	 * @param table table
-	 * @param currentDataType data type of the column in the database (java.sql.Types)
-	 * @return false for keys (they have constraints and references), binary data and arrays
-	 */
-	private boolean isDataTypeChangeAllowed(MTable table, int currentDataType) {
-		if (isKey() || getColumnName().equalsIgnoreCase(table.getTableName() + "_ID")) {
-			return false;
-		}
-		if (currentDataType == Types.BINARY
-				|| currentDataType == Types.VARBINARY
-				|| currentDataType == Types.LONGVARBINARY
-				|| currentDataType == Types.BLOB
-				|| currentDataType == Types.ARRAY
-				|| currentDataType == Types.STRUCT
-				|| currentDataType == Types.OTHER) {
-			return false;
-		}
-		String dataType = getSQLDataType();
-		if (Util.isEmpty(dataType, true)) {
-			return false;
-		}
-		String upperDataType = dataType.trim().toUpperCase();
-		return !upperDataType.startsWith("BLOB") && !upperDataType.endsWith("[]");
-	}	//	isDataTypeChangeAllowed
-
-	/**
-	 * Verify if the column is text in the database and in the dictionary, so a difference is only of length
-	 * @param currentDataType data type of the column in the database (java.sql.Types)
-	 * @return true when the dictionary is VARCHAR / NVARCHAR and the database is VARCHAR, NVARCHAR or CHAR;
-	 * numbers, dates, LOBs and keys are left out
-	 */
-	private boolean isTextLengthChange(int currentDataType) {
-		if (isKey()) {
-			return false;
-		}
-		if (currentDataType != Types.VARCHAR && currentDataType != Types.NVARCHAR && !isCharDataType(currentDataType)) {
-			return false;
-		}
-		String dataType = getSQLDataType();
-		String upperDataType = dataType == null ? "" : dataType.toUpperCase();
-		return upperDataType.startsWith("VARCHAR2(") || upperDataType.startsWith("NVARCHAR2(");
-	}	//	isTextLengthChange
-
-	/**
-	 * Verify if the data type of the database is a fixed length text (CHAR / NCHAR)
-	 * @param currentDataType data type of the column in the database (java.sql.Types)
-	 * @return true for CHAR and NCHAR
-	 */
-	private boolean isCharDataType(int currentDataType) {
-		return currentDataType == Types.CHAR || currentDataType == Types.NCHAR;
-	}	//	isCharDataType
-
-	/**
-	 * Get the value of a CHAR column as it is read (padded with spaces to its length), to convert it to another text type.
-	 * A plain cast to text drops the trailing spaces, and some list values have them (e.g. AD_Role.UserLevel 'S&nbsp;&nbsp;').
-	 * @param columnName column name
-	 * @param currentColumnSize length of the CHAR column in the database
-	 * @return SQL expression
-	 */
-	private String getCharValueSQL(String columnName, int currentColumnSize) {
-		return "RPAD(" + columnName + "::TEXT, " + currentColumnSize + ")";
-	}	//	getCharValueSQL
+	}	//	getSQLModifyType
 
 	/**
 	 * 	Get SQL Data Type
@@ -1060,8 +1150,8 @@ public class MColumn extends X_AD_Column
 		boolean errorOccured = true;
 		//	The column was synchronized but could not be made mandatory: the flag stays to show it is still pending
 		boolean isNotNullPending = false;
-		//	The data type of the column differs and it was not changed (it can not be changed here or the database rejected it): the flag stays
-		boolean isDataTypePending = false;
+		//	The column did not exist and appeared before it was added
+		boolean isAlreadyAdded = false;
 
 		String returnMessage = "";
 
@@ -1145,16 +1235,9 @@ public class MColumn extends X_AD_Column
 				tableName = tableName.toLowerCase();
 			}
 			String sql = null;
-			//	Statements that change the data type (or length) of the column, applied apart from the others
-			String dataTypeStatement = null;
 			Boolean oldColumnExists = false;
 			Boolean currentColumnExists = false;
-			Boolean currentNotNull = false;
-			int currentDataType = 0;
-			int currentColumnSize = 0;
-			String currentTypeName = null;
-			String currentColumnDefault = null;
-			String columnDefault = getDefaultValueSQL();
+			DatabaseColumn currentColumn = null;
 			//
 			//  Find the table.  Tables can be new with no columns assigned.
 			//  This is a problem if the table name changed in this transaction - 
@@ -1163,9 +1246,12 @@ public class MColumn extends X_AD_Column
 			rs = md.getTables(catalog, schema, tableName, null);
 			while (rs.next())
 			{
-				isNewTable = false;
+				//	The name is a pattern (the underscore is any character)
+				if (tableName.equalsIgnoreCase(rs.getString("TABLE_NAME")))
+					isNewTable = false;
 			}
 			rs.close();
+			rs = null;
 			
 			//  The table should have been sync'd already so isNewTable should
 			//  be false.  In case, test and create it.
@@ -1173,41 +1259,17 @@ public class MColumn extends X_AD_Column
 				sql = table.getSQLCreate ();
 			}
 			else {
-				rs = md.getColumns(catalog, schema, tableName, null);
-				while (rs.next())
-				{
-					String columnName = rs.getString ("COLUMN_NAME");
-					
-					if (oldColumnName != null && columnName.equalsIgnoreCase(oldColumnName)) {
-						oldColumnExists = true;
-					}
-					
-					if (columnName.equalsIgnoreCase(getColumnName())) {
-						currentColumnExists = true;
-						currentNotNull = DatabaseMetaData.columnNoNulls == rs.getInt("NULLABLE");
-						//	update existing column
-						currentDataType = rs.getInt("DATA_TYPE");
-						currentTypeName = rs.getString("TYPE_NAME");
-						currentColumnSize = rs.getInt("COLUMN_SIZE");
-						currentColumnDefault = rs.getString("COLUMN_DEF");
-					}
+				Map<String, DatabaseColumn> databaseColumns = DatabaseColumn.getColumns(conn, table.getTableName());
+				oldColumnExists = oldColumnName != null && databaseColumns.containsKey(oldColumnName.toLowerCase());
+				//	With a name change the current definition is the one of the old column
+				currentColumn = databaseColumns.get(getColumnName().toLowerCase());
+				currentColumnExists = currentColumn != null;
+				if (currentColumn == null && oldColumnExists) {
+					currentColumn = databaseColumns.get(oldColumnName.toLowerCase());
 				}
-				rs.close();
-				rs = null;
 
 				// Check if the column is part of the primary key of the table
-				boolean isDatabaseKey = false;
-				rs = md.getPrimaryKeys(catalog, schema, tableName);
-				while (rs.next())
-				{
-					if(this.getColumnName().equalsIgnoreCase(rs.getString(4)))
-					{
-						isDatabaseKey = true;
-						break;
-					}
-				}
-				
-				if (isDatabaseKey && !isKey() && !isParent())
+				if (currentColumn != null && currentColumn.isPrimaryKey() && !isKey() && !isParent())
 				{
 					returnMessage += MSG_ColumnPartOfKeyButNotKeyOrParentInAD + "<br>";
 				}
@@ -1230,47 +1292,20 @@ public class MColumn extends X_AD_Column
 					//  the default logic to a static value before syncing the column.
 					//  Then change the default logic to the calculated equation and 
 					//  sync again.
-					boolean withDefault = (columnDefault != null && columnDefault.length() > 0 && !columnDefault.equals("NULL"));
-					if (oldColumnName != null) {
+					boolean isRenamed = oldColumnExists;
+					if (isRenamed) {
 						returnMessage += MSG_ColumnNameChanged + " " + oldColumnName + " -> " + getColumnName() + "<br>";
 					}
-					if (!DisplayType.isSameType(this, currentDataType, currentColumnSize)) {
-						
-						returnMessage += MSG_DataTypeChanged + " " + currentTypeName + "(" + currentColumnSize + ") -> " 
-											+ getSQLDataType() + "<br>";
-						//	Without metadata of the column in the database (e.g. it is being renamed) there is nothing to compare
-						if (currentDataType != 0) {
-							dataTypeStatement = getSQLModifyDataType(table, currentDataType, currentColumnSize);
-							//	A text column wider in the database than in the dictionary needs no change
-							if (dataTypeStatement == null && !isTextLengthChange(currentDataType)) {
-								isDataTypePending = true;
-								String message = tableName + "." + getColumnName() + ": data type change not applied (key, binary or array column), it must be done manually ("
-										+ currentTypeName + "(" + currentColumnSize + ") -> " + getSQLDataType() + ")";
-								log.warning(message);
-								returnMessage += "@Error@ " + message + "<br>";
-							}
+					List<String> differences = getDatabaseDifferences(table, currentColumn);
+					for (String difference : differences) {
+						returnMessage += difference + "<br>";
+					}
+					if (isRenamed || !differences.isEmpty()) {
+						log.info(tableName + "." + getColumnName() + ": " + differences);
+						sql = getSQLModify(table, isRenamed ? oldColumnName : null, isMandatoryChanged(currentColumn), currentColumn);
+						if (Util.isEmpty(sql, true)) {
+							sql = null;
 						}
-					}
-					if ((isMandatory() != currentNotNull)) {
-						returnMessage += MSG_ManadatoryValueChanged + " " + currentNotNull + " -> " + isMandatory() + "<br>";
-					}
-					if (isMandatory() && withDefault 		//  If mandatory with a default, the default should match the database
-									&& currentColumnDefault != null 
-									&& !currentColumnDefault.startsWith(columnDefault)) {
-						returnMessage += MSG_DefaultValueChanged + " " + currentColumnDefault + " -> " + columnDefault + "<br>";
-					}
-					
- 					if(oldColumnName != null
- 							|| !DisplayType.isSameType(this, currentDataType, currentColumnSize)
-							|| (isMandatory() != currentNotNull) 	//  If the column is not mandatory the database column should allow null
-							|| (isMandatory() && withDefault 		//  If mandatory with a default, the default should match the database
-									&& currentColumnDefault != null 
-									&& !currentColumnDefault.startsWith(columnDefault))) {  // TODO - what about Y/N fields?
-						
-						log.info(tableName + "." + getColumnName() + ": currentDataType: " + currentDataType + ", currentColumnSize: " + currentColumnSize
-								+ ", isMandatory(): " + isMandatory() + ", currentNotNull: " + currentNotNull
-								+ ", currentColumnDefault: " + currentColumnDefault + ", columnDefault: " + columnDefault);
-						sql = getSQLModify(table, null, isMandatory() != currentNotNull); // Can return a null string
 					}
 				}
 				// Both exist - which is a problem - so throw an error
@@ -1279,17 +1314,6 @@ public class MColumn extends X_AD_Column
 				}
 			}			
 			
-			//	The statements without the data type change, that are applied together
-			String sqlWithoutDataType = sql;
-			//	The data type change goes after the other statements, because they may rename the column
-			if (dataTypeStatement != null) {
-				if (sql == null) {
-					sql = dataTypeStatement;
-				} else {
-					sql = sql + DB.SQLSTATEMENT_SEPARATOR + dataTypeStatement;
-				}
-			}
-
 			String trxName = get_TrxName();
 			
 			if ( sql != null )
@@ -1300,25 +1324,10 @@ public class MColumn extends X_AD_Column
 				{
 					//	The statements that make the column mandatory (SET NOT NULL) are applied apart: they fail when
 					//	the table already has rows without a value, and that must not undo the rest of the synchronization
-					//	The data type change is also applied apart: it fails when a view uses the column or a value can not be
-					//	converted, and the rest of the synchronization must still be applied
 					List<String> hardStatements = new ArrayList<>();
 					List<String> notNullStatements = new ArrayList<>();
-					List<String> dataTypeStatements = new ArrayList<>();
-					if (dataTypeStatement != null) {
-						for (String statement : dataTypeStatement.split(DB.SQLSTATEMENT_SEPARATOR)) {
-							if (!Util.isEmpty(statement, true)) {
-								dataTypeStatements.add(statement.trim());
-							}
-						}
-					}
-					String[] statements = sqlWithoutDataType == null ? new String[0] : sqlWithoutDataType.split(DB.SQLSTATEMENT_SEPARATOR);
-					for (String statement : statements) {
+					for (String statement : DatabaseColumn.splitStatements(sql)) {
 						if (Util.isEmpty(statement, true)) {
-							continue;
-						}
-						//	The default and the null values are set after the data type change, with the new type
-						if (dataTypeStatements.contains(statement.trim())) {
 							continue;
 						}
 						if (statement.trim().toUpperCase().matches("(?s).*\\sSET\\s+NOT\\s+NULL$")) {
@@ -1330,58 +1339,27 @@ public class MColumn extends X_AD_Column
 					try {
 						log.info("Syncing column " + this.getColumnName() + ": " + sql);
 						log.info("Transaction: " + trxName + ", get_TrxName(): " + get_TrxName());
-						String hardSql = String.join(DB.SQLSTATEMENT_SEPARATOR, hardStatements);
-						if (Util.isEmpty(hardSql, true)) {
+						if (hardStatements.isEmpty()) {
 							errorOccured = false;
 						} else if (Util.isEmpty(trxName, true)) {
 							//	Without transaction every statement would be confirmed on its own: use one so all are applied or none
-							Trx.run(localTrxName -> DB.executeUpdateMultipleEx(hardSql, localTrxName));
+							Trx.run(localTrxName -> hardStatements.forEach(statement -> DB.executeUpdateEx(statement, localTrxName)));
 							errorOccured = false;
 						} else {
-							CLogger.resetLast();
-							DB.executeUpdateMultiple(hardSql, false, trxName);
-							DB.commit(true, trxName);
-							Exception error = CLogger.retrieveException();
-							if (error == null)
-							{
-								errorOccured = false;
+							//	A failed statement is undone, so the transaction can still be used
+							Trx trx = Trx.get(trxName, true);
+							Savepoint savepoint = trx.setSavepoint(null);
+							try {
+								hardStatements.forEach(statement -> DB.executeUpdateEx(statement, trxName));
+								trx.commit(true);
+							} catch (Exception e) {
+								rollback(trx, savepoint);
+								throw e;
 							}
-							else
-							{
-								returnMessage += "<br>" + "@Error@ " + MSG_ErrorSyncingColumn + " " + error.toString();
-							}
+							errorOccured = false;
 						}
 						if (!errorOccured) {
 							returnMessage += "<br>" + MSG_SQLSuccessfullyApplied;
-							//	Data type: all its statements are applied or none. A failure is reported (e.g. a view uses the column or
-							//	a value can not be converted), the column stays as it is and the sync stays pending
-							if (!dataTypeStatements.isEmpty()) {
-								try {
-									if (Util.isEmpty(trxName, true)) {
-										Trx.run(localTrxName -> {
-											for (String dataTypeSql : dataTypeStatements) {
-												DB.executeUpdateEx(dataTypeSql, localTrxName);
-											}
-										});
-									} else {
-										Trx trx = Trx.get(trxName, false);
-										java.sql.Savepoint savepoint = trx.setSavepoint(null);
-										try {
-											for (String dataTypeSql : dataTypeStatements) {
-												DB.executeUpdateEx(dataTypeSql, trxName);
-											}
-										} catch (Exception e) {
-											trx.rollback(savepoint);
-											throw e;
-										}
-									}
-								} catch (Exception e) {
-									isDataTypePending = true;
-									String message = tableName + "." + getColumnName() + ": data type not changed: " + e.getLocalizedMessage();
-									log.warning(message);
-									returnMessage += "<br>" + "@Error@ " + message;
-								}
-							}
 							//	Mandatory: a failure is reported, the column stays as it is and the next ones continue
 							for (String notNullStatement : notNullStatements) {
 								try {
@@ -1389,17 +1367,19 @@ public class MColumn extends X_AD_Column
 										Trx.run(localTrxName -> DB.executeUpdateEx(notNullStatement, localTrxName));
 									} else {
 										Trx trx = Trx.get(trxName, false);
-										java.sql.Savepoint savepoint = trx.setSavepoint(null);
+										Savepoint savepoint = trx.setSavepoint(null);
 										try {
 											DB.executeUpdateEx(notNullStatement, trxName);
+											//	Release the lock of the table: another connection may need to read it (AD_Table, AD_Column)
+											trx.commit(true);
 										} catch (Exception e) {
-											trx.rollback(savepoint);
+											rollback(trx, savepoint);
 											throw e;
 										}
 									}
 								} catch (Exception e) {
 									isNotNullPending = true;
-									String message = tableName + "." + getColumnName() + ": NOT NULL not applied (the table has rows without value): " + e.getLocalizedMessage();
+									String message = tableName + "." + getColumnName() + ": NOT NULL not applied: " + e.getLocalizedMessage();
 									log.warning(message);
 									returnMessage += "<br>" + "@Error@ " + message;
 								}
@@ -1412,6 +1392,9 @@ public class MColumn extends X_AD_Column
 						log.severe("Manual intervention required: Cannot sync column: " + getColumnName());
 						returnMessage +=  "<br>" + "@Error@: " + MSG_ErrorSyncingColumn + " " + tableName + "." + getColumnName(); 
 						returnMessage += "<br>" + e.getLocalizedMessage();
+						//	Created meanwhile by another transaction
+						isAlreadyAdded = !currentColumnExists && !oldColumnExists
+								&& DatabaseColumn.getColumns(conn, table.getTableName()).containsKey(getColumnName().toLowerCase());
 					}
 					
 					if (getAD_Table_ID() == I_AD_Column.Table_ID || getAD_Table_ID() == I_AD_Table.Table_ID)
@@ -1427,22 +1410,21 @@ public class MColumn extends X_AD_Column
 				}
 				//	Throw message
 				//	In report mode nothing is executed, so the message (the SQL) is the result, not an error
-				if(!isOnlyReport && errorOccured) {
+				if (isAlreadyAdded) {
+					returnMessage += MSG_ColumnAlreadyExists;
+				} else if(!isOnlyReport && errorOccured) {
 					throw new DBException(returnMessage);
 				}
 			}
 			else
 			{
 				returnMessage += MSG_NoSQLNOChangesMade; 
+				//	The database already has the definition of the dictionary: nothing is pending
+				errorOccured = false;
 			}
 		} 
 		catch (SQLException|DBException e ) {
-			if (e.getMessage()!= null && e.getMessage().contains("already exists")) {  // TODO will this work in other languages?
-				returnMessage +=  MSG_ColumnAlreadyExists; 
-			}
-			else {	
-				throw new AdempiereException(e);
-			}
+			throw new AdempiereException(e);
 		}
 		finally {
 			DB.close(rs);
@@ -1455,12 +1437,22 @@ public class MColumn extends X_AD_Column
 		}
 
 		//  Success.  Remove the sync flags from this record
-		if (!isOnlyReport && !errorOccured && !isNotNullPending && !isDataTypePending) {
+		if (!isOnlyReport && !errorOccured && !isNotNullPending)
 			markSyncComplete();
-		}
 
 		return returnMessage;
 
+	}
+
+	/**
+	 * Undo until the savepoint, or everything when the savepoint is not valid anymore
+	 */
+	private static void rollback(Trx trx, Savepoint savepoint) {
+		try {
+			trx.rollback(savepoint);
+		} catch (SQLException e) {
+			trx.rollback();
+		}
 	}
 
 	/**
