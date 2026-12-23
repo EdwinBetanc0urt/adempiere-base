@@ -1293,6 +1293,15 @@ public class MColumn extends X_AD_Column
 					//  Then change the default logic to the calculated equation and 
 					//  sync again.
 					boolean isRenamed = oldColumnExists;
+					//	The old name can belong to another column of the same table in the dictionary (e.g. an old
+					//	NameOldValue that was never synchronized): that database column is not renamed, because its data
+					//	is not this column's
+					if (isRenamed && isColumnNameUsedByOtherColumn(oldColumnName)) {
+						String message = tableName + "." + getColumnName() + ": not renamed from " + oldColumnName
+								+ ", that name belongs to another column of the table in the dictionary";
+						log.warning(message);
+						throw new AdempiereException(message);
+					}
 					if (isRenamed) {
 						returnMessage += MSG_ColumnNameChanged + " " + oldColumnName + " -> " + getColumnName() + "<br>";
 					}
@@ -1443,6 +1452,18 @@ public class MColumn extends X_AD_Column
 		return returnMessage;
 
 	}
+
+	/**
+	 * Verify if another column of the same table in the dictionary has this column name
+	 * @param columnName column name
+	 * @return true when another column uses the name (case insensitive)
+	 */
+	private boolean isColumnNameUsedByOtherColumn(String columnName) {
+		int otherColumnId = DB.getSQLValueEx(get_TrxName(),
+				"SELECT MAX(AD_Column_ID) FROM AD_Column WHERE AD_Table_ID=? AND UPPER(ColumnName)=UPPER(?) AND AD_Column_ID<>?",
+				getAD_Table_ID(), columnName, getAD_Column_ID());
+		return otherColumnId > 0;
+	}	//	isColumnNameUsedByOtherColumn
 
 	/**
 	 * Undo until the savepoint, or everything when the savepoint is not valid anymore
